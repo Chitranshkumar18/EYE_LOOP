@@ -413,6 +413,8 @@ export default function App() {
           activeLocation={activeLocation}
           listingsWithDistance={listingsWithDistance}
           onSelectListing={(item) => setSelectedListingId(item.id)}
+          onUseMyLocation={handleUseMyLocation}
+          isLocating={isLocating}
           onExplore={() => handleJumpTo('catalog')}
           onOpenUpload={handleOpenUpload}
         />

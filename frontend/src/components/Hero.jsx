@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownRight, MapPin, Plus, Radar, ShieldCheck } from 'lucide-react'
+import { ArrowDownRight, Loader2, LocateFixed, MapPin, Plus, Radar, ShieldCheck } from 'lucide-react'
 import { calculateBearing, formatDistance, formatPrice } from '../utils/geo'
 
 export default function Hero({
@@ -10,6 +10,8 @@ export default function Hero({
   activeLocation,
   listingsWithDistance = [],
   onSelectListing,
+  onUseMyLocation,
+  isLocating = false,
   onExplore,
   onOpenUpload,
 }) {
@@ -125,9 +127,25 @@ export default function Hero({
           {/* Right Live 10–15 km Proximity Map Card */}
           <div className="relative lg:col-span-6">
             <div className="overflow-hidden rounded-[28px] border border-[#E6E1D8] bg-[#171614] p-5 text-[#FAF8F5] shadow-[0_24px_60px_-30px_rgba(23,22,20,0.45)] sm:p-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-xs font-medium text-[#D8E6DF]">
-                <Radar className="h-3.5 w-3.5 text-[#8EC0AE]" />
-                Live 10–15 km Proximity Map
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-xs font-medium text-[#D8E6DF]">
+                  <Radar className="h-3.5 w-3.5 text-[#8EC0AE]" />
+                  Live 10–15 km Proximity Map
+                </div>
+                <button
+                  type="button"
+                  onClick={onUseMyLocation}
+                  disabled={isLocating}
+                  title="Use live location"
+                  aria-label="Use live location"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/15 text-red-500 transition hover:border-red-400 hover:bg-red-500/25 hover:text-red-400 disabled:opacity-60 cursor-pointer"
+                >
+                  {isLocating ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <LocateFixed className="h-5 w-5" />
+                  )}
+                </button>
               </div>
 
               <h2 className="mt-3 font-display text-2xl leading-tight sm:text-3xl">
