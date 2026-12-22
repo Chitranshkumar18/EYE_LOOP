@@ -1,5 +1,6 @@
-import { ArrowDownRight, MapPin, Plus, ShieldCheck } from 'lucide-react'
-import EyewearArt from './EyewearArt'
+import { useMemo, useState } from 'react'
+import { ArrowDownRight, MapPin, Plus, Radar, ShieldCheck } from 'lucide-react'
+import { calculateBearing, formatDistance, formatPrice } from '../utils/geo'
 
 export default function Hero({
   nearbyCount,
@@ -7,9 +8,39 @@ export default function Hero({
   exchangeCount,
   radiusKm,
   activeLocation,
+  listingsWithDistance = [],
+  onSelectListing,
   onExplore,
   onOpenUpload,
 }) {
+  const [hoveredId, setHoveredId] = useState(null)
+
+  const displayRadius = radiusKm === 100 ? 25 : Math.max(radiusKm, 5)
+
+  const plotted = useMemo(() => {
+    return listingsWithDistance.map((entry, idx) => {
+      const bearing = calculateBearing(
+        activeLocation.lat,
+        activeLocation.lng,
+        entry.item.location.lat,
+        entry.item.location.lng
+      )
+      const angleDeg = bearing + ((idx % 3) - 1) * 10
+      const angleRad = ((angleDeg - 90) * Math.PI) / 180
+      const rawRatio = entry.distanceKm / displayRadius
+      const clampedRatio = entry.distanceKm === 0 ? 0.1 : Math.min(rawRatio, 0.96)
+      const rPct = clampedRatio * 44
+      return {
+        ...entry,
+        xPct: 50 + Math.cos(angleRad) * rPct,
+        yPct: 50 + Math.sin(angleRad) * rPct,
+        inRange: radiusKm === 100 ? true : entry.distanceKm <= radiusKm,
+      }
+    })
+  }, [listingsWithDistance, activeLocation, displayRadius, radiusKm])
+
+  const activeEntry =
+    plotted.find((p) => p.item.id === hoveredId) || plotted.find((p) => p.inRange)
   return (
     <section
       id="top"
@@ -91,63 +122,136 @@ export default function Hero({
             </div>
           </div>
 
-          {/* Right Editorial Showcase Column */}
+          {/* Right Live 10–15 km Proximity Map Card */}
           <div className="relative lg:col-span-6">
-            <div className="group relative overflow-hidden rounded-[28px] border border-[#E4DDD1] bg-white p-3 shadow-[0_24px_60px_-24px_rgba(23,22,20,0.14)] sm:p-4">
-              {/* Featured Top Studio Shot */}
-              <div className="relative overflow-hidden rounded-[20px]">
-                <EyewearArt
-                  frameStyle="tortoise-rect"
-                  alt="Featured Havana Tortoiseshell prescription glasses"
-                  className="aspect-[16/9] w-full"
-                />
-                {/* Minimal floating caption */}
-                <div className="absolute left-3.5 top-3.5 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-[11px] font-medium text-[#171614] backdrop-blur-sm">
-                  <MapPin className="h-3 w-3 text-[#22443A]" />
-                  3.6 km · Khan Market
-                </div>
-                <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-end justify-between gap-2 rounded-2xl border border-white/60 bg-white/88 px-4 py-3 backdrop-blur-md">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-[0.12em] text-[#6C665E]">
-                      Prescription · Ray-Ban
-                    </p>
-                    <p className="text-sm font-semibold text-[#171614]">
-                      Classic Tortoiseshell Acetate
-                    </p>
+            <div className="overflow-hidden rounded-[28px] border border-[#E6E1D8] bg-[#171614] p-5 text-[#FAF8F5] shadow-[0_24px_60px_-30px_rgba(23,22,20,0.45)] sm:p-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-xs font-medium text-[#D8E6DF]">
+                <Radar className="h-3.5 w-3.5 text-[#8EC0AE]" />
+                Live 10–15 km Proximity Map
+              </div>
+
+              <h2 className="mt-3 font-display text-2xl leading-tight sm:text-3xl">
+                Try frames before you commit,{' '}
+                <span className="italic text-[#A4CEBE]">right around you.</span>
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-[#C2BCB2] sm:text-sm">
+                Every pin is placed by real Haversine distance from{' '}
+                <span className="font-medium text-white">{activeLocation.area}</span>. Click any
+                dot to inspect its full prescription or style details.
+              </p>
+
+              {/* Legend */}
+              <div className="mt-3.5 flex flex-wrap gap-4 text-xs text-[#CFC9BF]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#FAF8F5]" />
+                  Buy / Sell
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#E0A96D]" />
+                  Exchange
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#68B097]" />
+                  Donation
+                </span>
+              </div>
+
+              {/* Interactive Radar Canvas */}
+              <div className="mt-4 flex items-center justify-center">
+                <div className="relative aspect-square w-full max-w-[230px]">
+                  {[0.33, 0.66, 0.96].map((scale, i) => (
+                    <div
+                      key={scale}
+                      style={{
+                        width: `${scale * 92}%`,
+                        height: `${scale * 92}%`,
+                      }}
+                      className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/12"
+                    >
+                      <span className="absolute left-1/2 top-1 -translate-x-1/2 font-mono text-[9px] text-white/40">
+                        {Math.round(displayRadius * ((i + 1) / 3))} km
+                      </span>
+                    </div>
+                  ))}
+
+                  <div className="pointer-events-none absolute inset-y-3 left-1/2 w-px -translate-x-1/2 bg-white/8" />
+                  <div className="pointer-events-none absolute inset-x-3 top-1/2 h-px -translate-y-1/2 bg-white/8" />
+
+                  <span className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 font-mono text-[9px] text-white/35">N</span>
+                  <span className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 font-mono text-[9px] text-white/35">S</span>
+                  <span className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 font-mono text-[9px] text-white/35">E</span>
+                  <span className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 font-mono text-[9px] text-white/35">W</span>
+
+                  <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+                    <span className="absolute -inset-2.5 animate-ping rounded-full bg-[#68B097]/25" />
+                    <span className="relative flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-[#171614] bg-[#68B097] shadow-lg" />
                   </div>
-                  <div className="text-right">
-                    <p className="font-mono text-[11px] text-[#22443A]">OD -1.75 · OS -1.50</p>
-                    <p className="text-sm font-semibold text-[#171614]">₹2,850</p>
-                  </div>
+
+                  {plotted.map(({ item, xPct, yPct, inRange, distanceKm }) => {
+                    const isSelected = activeEntry?.item.id === item.id
+                    const pinColor =
+                      item.intent === 'donate'
+                        ? 'bg-[#68B097]'
+                        : item.intent === 'exchange'
+                          ? 'bg-[#E0A96D]'
+                          : 'bg-[#FAF8F5]'
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onMouseEnter={() => setHoveredId(item.id)}
+                        onFocus={() => setHoveredId(item.id)}
+                        onClick={() => onSelectListing?.(item)}
+                        style={{ left: `${xPct}%`, top: `${yPct}%` }}
+                        title={`${item.company} ${item.title} (${formatDistance(distanceKm)})`}
+                        aria-label={`View ${item.title}, ${formatDistance(distanceKm)} away`}
+                        className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-200 cursor-pointer ${pinColor} ${
+                          inRange ? 'opacity-100' : 'opacity-30'
+                        } ${
+                          isSelected
+                            ? 'h-3.5 w-3.5 ring-4 ring-white/25 scale-110'
+                            : 'h-2.5 w-2.5 hover:scale-125'
+                        }`}
+                      />
+                    )
+                  })}
                 </div>
               </div>
 
-              {/* Lower Two Studio Frames */}
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <div className="overflow-hidden rounded-[18px] border border-[#ECE7DE]">
-                  <EyewearArt
-                    frameStyle="havana-sun"
-                    alt="Fashion Havana polarized sunglasses"
-                    className="aspect-[4/2.4] w-full"
-                  />
-                  <div className="flex items-center justify-between bg-[#FAF8F5] px-3 py-2 text-xs">
-                    <span className="truncate font-medium text-[#171614]">Fashion · Sun</span>
-                    <span className="shrink-0 font-mono text-[11px] text-[#6C665E]">No Rx</span>
+              {/* Active Pin Preview */}
+              {activeEntry && (
+                <div className="mt-4 rounded-2xl border border-white/12 bg-white/6 px-4 py-3 backdrop-blur-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[10px] uppercase tracking-[0.12em] text-[#A9A296]">
+                        {activeEntry.item.company} ·{' '}
+                        {activeEntry.item.category === 'prescription' ? 'Prescription' : 'Fashion'}
+                      </p>
+                      <p className="truncate text-sm font-semibold text-white">
+                        {activeEntry.item.title}
+                      </p>
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#C2BCB2]">
+                        <MapPin className="h-3 w-3 shrink-0 text-[#8EC0AE]" />
+                        <span className="truncate">
+                          {activeEntry.item.location.area} · {formatDistance(activeEntry.distanceKm)}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-semibold text-[#A4CEBE]">
+                        {formatPrice(activeEntry.item.price, activeEntry.item.intent)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onSelectListing?.(activeEntry.item)}
+                        className="mt-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-medium text-[#171614] transition hover:bg-[#EAE4D9] cursor-pointer"
+                      >
+                        Inspect
+                      </button>
+                    </div>
                   </div>
                 </div>
-
-                <div className="overflow-hidden rounded-[18px] border border-[#ECE7DE]">
-                  <EyewearArt
-                    frameStyle="titanium-round"
-                    alt="Titanium round optical eyeglasses"
-                    className="aspect-[4/2.4] w-full"
-                  />
-                  <div className="flex items-center justify-between bg-[#FAF8F5] px-3 py-2 text-xs">
-                    <span className="truncate font-medium text-[#171614]">Exchange · Air</span>
-                    <span className="shrink-0 font-mono text-[11px] text-[#22443A]">PD 64</span>
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
 
             {/* Subtle Trust Pill */}

@@ -411,6 +411,8 @@ export default function App() {
           exchangeCount={stats.exchangeCount}
           radiusKm={radiusKm}
           activeLocation={activeLocation}
+          listingsWithDistance={listingsWithDistance}
+          onSelectListing={(item) => setSelectedListingId(item.id)}
           onExplore={() => handleJumpTo('catalog')}
           onOpenUpload={handleOpenUpload}
         />
