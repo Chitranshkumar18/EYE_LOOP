@@ -143,7 +143,8 @@ export default function App() {
     const q = searchQuery.trim().toLowerCase()
     const list = inRangeListings.filter(({ item }) => {
       if (category !== 'all' && item.category !== category) return false
-      if (intent !== 'all' && item.intent !== intent) return false
+      const itemIntents = item.intents?.length ? item.intents : [item.intent]
+      if (intent !== 'all' && !itemIntents.includes(intent)) return false
       if (q) {
         const rxString = item.prescription
           ? `${formatDiopter(item.prescription.rightSph)} ${formatDiopter(item.prescription.leftSph)} ${formatDiopter(item.prescription.rightCyl)} ${formatDiopter(item.prescription.leftCyl)} ${item.prescription.pd}`
@@ -164,8 +165,8 @@ export default function App() {
   }, [inRangeListings, category, intent, searchQuery, sortBy])
 
   const stats = useMemo(() => {
-    const donateCount = inRangeListings.filter((e) => e.item.intent === 'donate' && e.item.status === 'available').length
-    const exchangeCount = inRangeListings.filter((e) => e.item.intent === 'exchange' && e.item.status === 'available').length
+    const donateCount = inRangeListings.filter((e) => (e.item.intents?.length ? e.item.intents : [e.item.intent]).includes('donate') && e.item.status === 'available').length
+    const exchangeCount = inRangeListings.filter((e) => (e.item.intents?.length ? e.item.intents : [e.item.intent]).includes('exchange') && e.item.status === 'available').length
     return { donateCount, exchangeCount }
   }, [inRangeListings])
 

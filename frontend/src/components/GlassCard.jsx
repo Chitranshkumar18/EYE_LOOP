@@ -25,6 +25,8 @@ export default function GlassCard({
 }) {
   const isRx = item.category === 'prescription'
   const isClosed = item.status !== 'available'
+  const itemIntents = item.intents?.length ? item.intents : [item.intent]
+  const intentBadge = itemIntents.map((id) => INTENT_LABELS[id]).join(' · ')
 
   const actionLabel = isClosed
     ? item.status === 'sold'
@@ -70,7 +72,7 @@ export default function GlassCard({
             INTENT_STYLES[item.intent]
           }`}
         >
-          {INTENT_LABELS[item.intent]}
+          {intentBadge}
         </span>
 
         {/* Save / Wishlist */}
@@ -115,7 +117,9 @@ export default function GlassCard({
             )}
           </span>
           <span className="rounded-full bg-[#F5F2EC] px-2 py-0.5 text-[10px] font-medium text-[#5C564E]">
-            {item.condition}
+            {item.saleType
+              ? `${item.condition} · ${item.saleType === 'only-lens' ? 'Only Lens' : 'With Frame'}`
+              : item.condition}
           </span>
         </div>
 

@@ -16,6 +16,10 @@ export default function DetailModal({
 
   const isRx = item.category === 'prescription' && item.prescription
   const isClosed = item.status !== 'available'
+  const itemIntents = item.intents?.length ? item.intents : [item.intent]
+  const intentText = itemIntents
+    .map((id) => (id === 'donate' ? 'Free Donation' : id === 'exchange' ? 'Open to Exchange' : 'For Sale'))
+    .join(' · ')
 
   const ctaLabel = isClosed
     ? item.status === 'sold'
@@ -118,14 +122,14 @@ export default function DetailModal({
               <span>{item.company}</span>
               <span>·</span>
               <span>{item.condition}</span>
+              {item.saleType && (
+                <>
+                  <span>·</span>
+                  <span>{item.saleType === 'only-lens' ? 'Only Lens' : 'With Frame'}</span>
+                </>
+              )}
               <span>·</span>
-              <span className="text-[#22443A]">
-                {item.intent === 'donate'
-                  ? 'Free Donation'
-                  : item.intent === 'exchange'
-                    ? 'Open to Exchange'
-                    : 'For Sale'}
-              </span>
+              <span className="text-[#22443A]">{intentText}</span>
             </div>
             <h2 className="mt-1.5 font-display text-3xl leading-tight text-[#171614]">
               {item.title}

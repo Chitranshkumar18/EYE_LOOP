@@ -16,7 +16,8 @@ const INITIAL_RX = {
 
 export default function UploadModal({ isOpen, user, activeLocation, onClose, onSubmit }) {
   const [category, setCategory] = useState('prescription') // 'prescription' | 'fashion'
-  const [intent, setIntent] = useState('sell') // 'sell' | 'exchange' | 'donate'
+  const [intents, setIntents] = useState(['sell']) // multi-select: 'sell' | 'exchange' | 'donate'
+  const [saleType, setSaleType] = useState('with-frame') // rx only: 'with-frame' | 'only-lens'
   const [company, setCompany] = useState('')
   const [title, setTitle] = useState('')
   const [price, setPrice] = useState('')
@@ -48,10 +49,28 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
   if (!isOpen) return null
 
   const isRx = category === 'prescription'
-  const isDonate = intent === 'donate'
+  const primaryIntent = intents.includes('sell')
+    ? 'sell'
+    : intents.includes('exchange')
+      ? 'exchange'
+      : 'donate'
+  const isDonate = intents.length === 1 && intents.includes('donate')
   const availableStyles = FRAME_STYLES.filter((f) => f.category === category)
   const selectedLocation =
     PRESET_LOCATIONS.find((l) => l.id === locationId) || PRESET_LOCATIONS[0]
+
+  const toggleIntent = (id) => {
+    setIntents((prev) => {
+      if (prev.includes(id)) {
+        return prev.length > 1 ? prev.filter((item) => item !== id) : prev
+      }
+      return [...prev, id]
+    })
+  }
+
+  const intentBadgeText = intents
+    .map((id) => (id === 'donate' ? 'Donation' : id === 'exchange' ? 'Exchange' : 'For Sale'))
+    .join(' · ')
 
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0]
@@ -72,6 +91,10 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
     e.preventDefault()
     setError('')
 
+    if (!imageUrl) {
+      setError('Please upload a real photo of your glasses before publishing.')
+      return
+    }
     if (!company.trim()) {
       setError('Please enter the company / brand name.')
       return
@@ -103,7 +126,8 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
       title: generatedTitle,
       company: company.trim(),
       category,
-      intent,
+      intent: primaryIntent,
+      intents: [...intents],
       price: isDonate ? 0 : Math.round(Number(price)),
       condition,
       frameStyle,
@@ -111,6 +135,7 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
       description: description.trim(),
       ...(isRx
         ? {
+            saleType,
             prescription: {
               rightSph: Number(rx.rightSph) || 0,
               leftSph: Number(rx.leftSph) || 0,
@@ -143,7 +168,8 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
     setDescription('')
     setImageUrl(null)
     setRx(INITIAL_RX)
-    setIntent('sell')
+    setIntents(['sell'])
+    setSaleType('with-frame')
   }
 
   return (
@@ -238,34 +264,42 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
               </div>
             </div>
 
-            {/* Step 2: Listing Intent */}
+            {/* Step 2: Listing Intent (Multi-select) */}
             <div>
-              <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.1em] text-[#4F4A43]">
-                2. What would you like to do?
-              </label>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold uppercase tracking-[0.1em] text-[#4F4A43]">
+                  2. What would you like to do?
+                </label>
+                <span className="text-[11px] text-[#6C665E]">Select one or more</span>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { id: 'sell', label: 'Sell' },
                   { id: 'exchange', label: 'Exchange' },
                   { id: 'donate', label: 'Donate (Free)' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setIntent(opt.id)}
-                    className={`rounded-full border py-2 text-xs font-semibold transition cursor-pointer ${
-                      intent === opt.id
-                        ? opt.id === 'donate'
-                          ? 'border-[#22443A] bg-[#22443A] text-white'
-                          : opt.id === 'exchange'
-                            ? 'border-[#A66E38] bg-[#A66E38] text-white'
-                            : 'border-[#171614] bg-[#171614] text-white'
-                        : 'border-[#E2DCD1] bg-white text-[#56514A] hover:border-[#171614]/40'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ].map((opt) => {
+                  const selected = intents.includes(opt.id)
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => toggleIntent(opt.id)}
+                      aria-pressed={selected}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-full border py-2 text-xs font-semibold transition cursor-pointer ${
+                        selected
+                          ? opt.id === 'donate'
+                            ? 'border-[#22443A] bg-[#22443A] text-white'
+                            : opt.id === 'exchange'
+                              ? 'border-[#A66E38] bg-[#A66E38] text-white'
+                              : 'border-[#171614] bg-[#171614] text-white'
+                          : 'border-[#E2DCD1] bg-white text-[#56514A] hover:border-[#171614]/40'
+                      }`}
+                    >
+                      {selected && <Check className="h-3.5 w-3.5" />}
+                      {opt.label}
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
@@ -289,7 +323,7 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
                 <label className="mb-1 block text-xs font-medium text-[#4F4A43]">
                   {isDonate
                     ? 'Price'
-                    : intent === 'exchange'
+                    : primaryIntent === 'exchange'
                       ? 'Estimated Value (₹)'
                       : 'Price (₹)'}{' '}
                   {!isDonate && <span className="text-[#8C3B3B]">*</span>}
@@ -319,6 +353,33 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
                     </span>
                   </div>
                   <span className="text-[11px] text-[#567066]">Exact values from your slip</span>
+                </div>
+
+                {/* With Frame or Only Lens option */}
+                <div className="mb-4">
+                  <label className="mb-1.5 block text-[11px] font-medium text-[#3C3833]">
+                    What are you listing?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'with-frame', label: 'With Frame' },
+                      { id: 'only-lens', label: 'Only Lens' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSaleType(opt.id)}
+                        aria-pressed={saleType === opt.id}
+                        className={`rounded-lg border py-2 text-xs font-semibold transition cursor-pointer ${
+                          saleType === opt.id
+                            ? 'border-[#22443A] bg-[#22443A] text-white'
+                            : 'border-[#CEDAD4] bg-white text-[#3C3833] hover:border-[#22443A]/50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -537,7 +598,7 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
                   className="aspect-[16/10] w-full"
                 />
                 <span className="absolute left-3 top-3 rounded-full bg-white/92 px-2.5 py-1 text-[11px] font-medium text-[#171614]">
-                  {intent === 'donate' ? 'Donation' : intent === 'exchange' ? 'Exchange' : 'For Sale'}
+                  {intentBadgeText}
                 </span>
                 <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/92 px-2.5 py-1 text-[11px] font-medium text-[#2F2C27]">
                   <MapPin className="h-3 w-3 text-[#22443A]" />
@@ -547,6 +608,7 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
               <div className="p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6C665E]">
                   {company || 'Brand Name'} · {condition}
+                  {isRx && ` · ${saleType === 'only-lens' ? 'Only Lens' : 'With Frame'}`}
                 </p>
                 <p className="mt-1 text-sm font-semibold text-[#171614]">
                   {title || FRAME_STYLES.find((f) => f.id === frameStyle)?.label || 'Your Glasses'}
@@ -574,15 +636,17 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
                 )}
 
                 <p className="mt-3 text-base font-semibold text-[#22443A]">
-                  {isDonate ? 'Free' : price ? formatPrice(price, intent) : '₹ —'}
+                  {isDonate ? 'Free' : price ? formatPrice(price, primaryIntent) : '₹ —'}
                 </p>
               </div>
             </div>
 
-            {/* Upload Real Photo OR Choose Studio Frame */}
+            {/* Upload Real Photo (Mandatory) */}
             <div className="mt-5">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-[#4F4A43]">Photo or Studio Frame</p>
+                <p className="text-xs font-semibold text-[#4F4A43]">
+                  Upload Photo <span className="text-[#8C3B3B]">*</span>
+                </p>
                 {imageUrl && (
                   <button
                     type="button"
@@ -595,9 +659,15 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
                 )}
               </div>
 
-              <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#C7BFB1] bg-white/80 py-3 text-xs font-medium text-[#171614] transition hover:border-[#22443A] hover:bg-white">
+              <label
+                className={`mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-xs font-medium text-[#171614] transition hover:border-[#22443A] hover:bg-white ${
+                  !imageUrl && error.includes('photo')
+                    ? 'border-[#8C3B3B] bg-[#FBF3F3]'
+                    : 'border-[#C7BFB1] bg-white/80'
+                }`}
+              >
                 <Upload className="h-4 w-4 text-[#22443A]" />
-                <span>{imageUrl ? 'Replace uploaded photo' : 'Upload a real photo (optional)'}</span>
+                <span>{imageUrl ? 'Replace uploaded photo' : 'Upload a real photo (required)'}</span>
                 <input type="file" accept="image/*" onChange={handlePhotoUpload} className="sr-only" />
               </label>
 
