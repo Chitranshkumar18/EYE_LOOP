@@ -1,0 +1,563 @@
+import { useEffect, useMemo, useState } from 'react'
+import { SearchX, Plus } from 'lucide-react'
+import { INITIAL_LISTINGS, PRESET_LOCATIONS } from './data/seedData'
+import { calculateDistanceKm, formatDiopter } from './utils/geo'
+import Navbar from './components/Navbar'
+import Hero from './components/Hero'
+import LocationBar from './components/LocationBar'
+import FilterBar from './components/FilterBar'
+import GlassCard from './components/GlassCard'
+import RadarPreview from './components/RadarPreview'
+import DetailModal from './components/DetailModal'
+import AuthModal from './components/AuthModal'
+import UploadModal from './components/UploadModal'
+import TransactionModal from './components/TransactionModal'
+import MyActivityDrawer from './components/MyActivityDrawer'
+import Footer from './components/Footer'
+import Toast from './components/Toast'
+
+const STORAGE_KEYS = {
+  listings: 'ew_listings_v1',
+  users: 'ew_users_v1',
+  currentUser: 'ew_current_user_v1',
+  saved: 'ew_saved_v1',
+  orders: 'ew_orders_v1',
+}
+
+const DEFAULT_USERS = [
+  {
+    id: 'u-demo',
+    name: 'Aarav Sharma',
+    email: 'demo@eyewallah.in',
+    phone: '+91 98100 12345',
+    password: 'demo',
+    initials: 'AS',
+    verified: true,
+    rating: 4.9,
+  },
+]
+
+function loadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+export default function App() {
+  // Persisted domain state
+  const [listings, setListings] = useState(() => loadJson(STORAGE_KEYS.listings, INITIAL_LISTINGS))
+  const [users, setUsers] = useState(() => loadJson(STORAGE_KEYS.users, DEFAULT_USERS))
+  const [user, setUser] = useState(() => loadJson(STORAGE_KEYS.currentUser, null))
+  const [savedIds, setSavedIds] = useState(() => loadJson(STORAGE_KEYS.saved, []))
+  const [orders, setOrders] = useState(() => loadJson(STORAGE_KEYS.orders, []))
+
+  // Location & filters (defaults to 15 km range around Connaught Place)
+  const [activeLocation, setActiveLocation] = useState(PRESET_LOCATIONS[0])
+  const [radiusKm, setRadiusKm] = useState(15)
+  const [isLocating, setIsLocating] = useState(false)
+  const [category, setCategory] = useState('all')
+  const [intent, setIntent] = useState('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [sortBy, setSortBy] = useState('nearest')
+
+  // Modals & UI state
+  const [selectedListingId, setSelectedListingId] = useState(null)
+  const [authModal, setAuthModal] = useState({ open: false, mode: 'login', reason: '' })
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [txListingId, setTxListingId] = useState(null)
+  const [activityDrawer, setActivityDrawer] = useState({ open: false, tab: 'saved' })
+  const [pendingAction, setPendingAction] = useState(null)
+  const [toast, setToast] = useState(null)
+
+  // Close open modals on Escape key
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return
+      if (authModal.open) {
+        setAuthModal({ open: false, mode: 'login', reason: '' })
+        setPendingAction(null)
+      } else if (uploadOpen) setUploadOpen(false)
+      else if (txListingId) setTxListingId(null)
+      else if (selectedListingId) setSelectedListingId(null)
+      else if (activityDrawer.open) setActivityDrawer((prev) => ({ ...prev, open: false }))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [authModal.open, uploadOpen, txListingId, selectedListingId, activityDrawer.open])
+
+  // Persist changes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.listings, JSON.stringify(listings))
+    } catch {
+      // Ignore quota errors for large base64 photos
+    }
+  }, [listings])
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users))
+  }, [users])
+
+  useEffect(() => {
+    if (user) localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify(user))
+    else localStorage.removeItem(STORAGE_KEYS.currentUser)
+  }, [user])
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedIds))
+  }, [savedIds])
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders))
+  }, [orders])
+
+  const showToast = (message, tone = 'success') => {
+    setToast({ message, tone })
+    window.clearTimeout(window.__ewToastTimer)
+    window.__ewToastTimer = window.setTimeout(() => setToast(null), 3200)
+  }
+
+  // Enrich listings with real Haversine distance from activeLocation
+  const listingsWithDistance = useMemo(() => {
+    return listings.map((item) => ({
+      item,
+      distanceKm: calculateDistanceKm(
+        activeLocation.lat,
+        activeLocation.lng,
+        item.location.lat,
+        item.location.lng
+      ),
+    }))
+  }, [listings, activeLocation])
+
+  const inRangeListings = useMemo(() => {
+    if (radiusKm === 100) return listingsWithDistance
+    return listingsWithDistance.filter((entry) => entry.distanceKm <= radiusKm)
+  }, [listingsWithDistance, radiusKm])
+
+  // Apply category, intent, search, and sort
+  const filteredListings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const list = inRangeListings.filter(({ item }) => {
+      if (category !== 'all' && item.category !== category) return false
+      if (intent !== 'all' && item.intent !== intent) return false
+      if (q) {
+        const rxString = item.prescription
+          ? `${formatDiopter(item.prescription.rightSph)} ${formatDiopter(item.prescription.leftSph)} ${formatDiopter(item.prescription.rightCyl)} ${formatDiopter(item.prescription.leftCyl)} ${item.prescription.pd}`
+          : 'fashion non-prescription'
+        const hay = `${item.title} ${item.company} ${item.description} ${item.location.area} ${item.condition} ${rxString}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'nearest') return a.distanceKm - b.distanceKm
+      if (sortBy === 'newest') return new Date(b.item.createdAt) - new Date(a.item.createdAt)
+      if (sortBy === 'price-low') return a.item.price - b.item.price
+      if (sortBy === 'price-high') return b.item.price - a.item.price
+      return 0
+    })
+  }, [inRangeListings, category, intent, searchQuery, sortBy])
+
+  const stats = useMemo(() => {
+    const donateCount = inRangeListings.filter((e) => e.item.intent === 'donate' && e.item.status === 'available').length
+    const exchangeCount = inRangeListings.filter((e) => e.item.intent === 'exchange' && e.item.status === 'available').length
+    return { donateCount, exchangeCount }
+  }, [inRangeListings])
+
+  const selectedEntry = listingsWithDistance.find((e) => e.item.id === selectedListingId) || null
+  const txEntry = listingsWithDistance.find((e) => e.item.id === txListingId) || null
+  const savedListings = useMemo(
+    () => listings.filter((item) => savedIds.includes(item.id)),
+    [listings, savedIds]
+  )
+  const myListings = useMemo(
+    () => (user ? listings.filter((item) => item.seller?.id === user.id) : []),
+    [listings, user]
+  )
+  const myOrders = useMemo(
+    () => (user ? orders.filter((o) => o.buyerName === user.name) : []),
+    [orders, user]
+  )
+
+  const hasActiveFilters =
+    category !== 'all' || intent !== 'all' || searchQuery.trim() !== '' || sortBy !== 'nearest'
+
+  const resetFilters = () => {
+    setCategory('all')
+    setIntent('all')
+    setSearchQuery('')
+    setSortBy('nearest')
+  }
+
+  // Smooth jump helper
+  const handleJumpTo = (targetId) => {
+    if (targetId === 'donate-filter') {
+      setIntent('donate')
+      setCategory('all')
+      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  // Geolocation API handler
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      showToast('Location services unavailable — pick a nearby area.', 'info')
+      return
+    }
+    setIsLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setActiveLocation({
+          id: 'gps',
+          area: 'Current Location',
+          city: 'Near You',
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        })
+        setRadiusKm(15)
+        setIsLocating(false)
+        showToast('Showing glasses within 15 km of your live location.')
+      },
+      () => {
+        setIsLocating(false)
+        showToast('Location access denied — using your selected neighborhood.', 'info')
+      },
+      { timeout: 6000 }
+    )
+  }
+
+  // Auth-gated Upload
+  const handleOpenUpload = () => {
+    if (!user) {
+      setPendingAction({ type: 'upload' })
+      setAuthModal({
+        open: true,
+        mode: 'register',
+        reason: 'Create an account or sign in to upload your second-hand or fashion glasses.',
+      })
+      return
+    }
+    setUploadOpen(true)
+  }
+
+  // Auth-gated Buy / Exchange / Donate Claim
+  const handlePrimaryAction = (item) => {
+    if (item.status !== 'available') return
+    if (!user) {
+      setPendingAction({ type: 'transaction', listingId: item.id })
+      setSelectedListingId(null)
+      const verb =
+        item.intent === 'donate'
+          ? 'claim this free donation'
+          : item.intent === 'exchange'
+            ? 'propose an exchange'
+            : 'buy these glasses'
+      setAuthModal({
+        open: true,
+        mode: 'login',
+        reason: `Sign in or register to ${verb} (${item.company} · ${item.title}).`,
+      })
+      return
+    }
+    setSelectedListingId(null)
+    setTxListingId(item.id)
+  }
+
+  // Auth success handler — automatically resumes pending action!
+  const handleAuthSuccess = (authedUser, isNew, isDemo = false) => {
+    if (isNew) {
+      setUsers((prev) => [...prev, authedUser])
+    } else if (isDemo && !users.some((u) => u.email === authedUser.email)) {
+      setUsers((prev) => [...prev, authedUser])
+    }
+    setUser(authedUser)
+    setAuthModal({ open: false, mode: 'login', reason: '' })
+    showToast(
+      isNew
+        ? `Welcome to EYE LOOP, ${authedUser.name.split(' ')[0]}!`
+        : `Signed in as ${authedUser.name.split(' ')[0]}.`
+    )
+
+    if (pendingAction?.type === 'upload') {
+      setPendingAction(null)
+      setUploadOpen(true)
+    } else if (pendingAction?.type === 'transaction') {
+      const targetId = pendingAction.listingId
+      setPendingAction(null)
+      setTxListingId(targetId)
+    }
+  }
+
+  const handleLogout = () => {
+    setUser(null)
+    setPendingAction(null)
+    showToast('You have signed out.', 'info')
+  }
+
+  const handleToggleSave = (id) => {
+    setSavedIds((prev) => {
+      const exists = prev.includes(id)
+      showToast(exists ? 'Removed from saved frames.' : 'Saved to your shortlist.', exists ? 'info' : 'success')
+      return exists ? prev.filter((x) => x !== id) : [...prev, id]
+    })
+  }
+
+  const handleCreateListing = (newListing) => {
+    setListings((prev) => [newListing, ...prev])
+    setUploadOpen(false)
+    setRadiusKm((r) => (r < 15 ? 15 : r))
+    setCategory('all')
+    setIntent('all')
+    showToast(
+      newListing.category === 'fashion'
+        ? 'Fashion glasses listed live!'
+        : 'Prescription glasses listed with optical details!'
+    )
+    setTimeout(() => {
+      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 150)
+  }
+
+  const handleDeleteListing = (id) => {
+    setListings((prev) => prev.filter((item) => item.id !== id))
+    setSavedIds((prev) => prev.filter((x) => x !== id))
+    showToast('Listing removed.', 'info')
+  }
+
+  const handleConfirmTransaction = (tx) => {
+    setOrders((prev) => [tx, ...prev])
+    setListings((prev) =>
+      prev.map((item) => {
+        if (item.id !== tx.listingId) return item
+        const nextStatus =
+          item.intent === 'donate'
+            ? 'donated'
+            : item.intent === 'exchange'
+              ? 'exchanged'
+              : 'sold'
+        return { ...item, status: nextStatus }
+      })
+    )
+    showToast(
+      tx.intent === 'donate'
+        ? 'Donation request sent!'
+        : tx.intent === 'exchange'
+          ? 'Exchange proposal sent!'
+          : 'Purchase confirmed!'
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] text-[#171614]">
+      <Navbar
+        user={user}
+        activeLocation={activeLocation}
+        radiusKm={radiusKm}
+        savedCount={savedIds.length}
+        myActivityCount={myListings.length + myOrders.length}
+        onOpenAuth={(mode, reason) => setAuthModal({ open: true, mode, reason })}
+        onLogout={handleLogout}
+        onOpenUpload={handleOpenUpload}
+        onOpenActivity={(tab) => setActivityDrawer({ open: true, tab })}
+        onJumpTo={handleJumpTo}
+      />
+
+      <main>
+        <Hero
+          nearbyCount={inRangeListings.length}
+          donateCount={stats.donateCount}
+          exchangeCount={stats.exchangeCount}
+          radiusKm={radiusKm}
+          activeLocation={activeLocation}
+          onExplore={() => handleJumpTo('catalog')}
+          onOpenUpload={handleOpenUpload}
+        />
+
+        <LocationBar
+          activeLocation={activeLocation}
+          radiusKm={radiusKm}
+          isLocating={isLocating}
+          inRangeCount={inRangeListings.length}
+          totalCount={listings.length}
+          onSelectPreset={(loc) => {
+            setActiveLocation(loc)
+            showToast(`Location updated to ${loc.area}.`)
+          }}
+          onUseMyLocation={handleUseMyLocation}
+          onChangeRadius={setRadiusKm}
+        />
+
+        <FilterBar
+          category={category}
+          intent={intent}
+          searchQuery={searchQuery}
+          sortBy={sortBy}
+          onChangeCategory={setCategory}
+          onChangeIntent={setIntent}
+          onChangeSearch={setSearchQuery}
+          onChangeSort={setSortBy}
+          onReset={resetFilters}
+          hasActiveFilters={hasActiveFilters}
+        />
+
+        {/* Listings Grid */}
+        <section className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-2xl text-[#171614] sm:text-3xl">
+              {category === 'prescription'
+                ? 'Prescription Eyewear'
+                : category === 'fashion'
+                  ? 'Fashion & Sun Frames'
+                  : 'Registered Glasses Nearby'}
+            </h2>
+            <p className="text-xs text-[#6C665E]">
+              {filteredListings.length} result{filteredListings.length === 1 ? '' : 's'} · sorted by{' '}
+              {sortBy === 'nearest'
+                ? 'distance'
+                : sortBy === 'newest'
+                  ? 'newest'
+                  : sortBy === 'price-low'
+                    ? 'lowest price'
+                    : 'highest price'}
+            </p>
+          </div>
+
+          {filteredListings.length === 0 ? (
+            <div className="rounded-[24px] border border-dashed border-[#D7CFC1] bg-white/70 px-6 py-16 text-center">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F3F0EA] text-[#6C665E]">
+                <SearchX className="h-5 w-5" />
+              </span>
+              <h3 className="mt-4 font-display text-2xl text-[#171614]">
+                No glasses match this filter nearby
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-[#6C665E]">
+                Try expanding your search radius beyond {radiusKm} km, clearing filters, or be the
+                first in {activeLocation.area} to list a pair.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                {radiusKm !== 100 && (
+                  <button
+                    type="button"
+                    onClick={() => setRadiusKm(100)}
+                    className="rounded-full border border-[#CFC7B9] bg-white px-5 py-2 text-xs font-medium text-[#171614] hover:border-[#171614] cursor-pointer"
+                  >
+                    Show All Locations
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-full bg-[#171614] px-5 py-2 text-xs font-medium text-white cursor-pointer"
+                >
+                  Reset Filters
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenUpload}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#22443A] px-5 py-2 text-xs font-medium text-white cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  List Your Glasses
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredListings.map(({ item, distanceKm }) => (
+                <GlassCard
+                  key={item.id}
+                  item={item}
+                  distanceKm={distanceKm}
+                  isSaved={savedIds.includes(item.id)}
+                  isOwner={user?.id === item.seller?.id}
+                  onToggleSave={handleToggleSave}
+                  onSelect={(selected) => setSelectedListingId(selected.id)}
+                  onPrimaryAction={handlePrimaryAction}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Interactive 10-15 km Radial Radar Section */}
+        <RadarPreview
+          activeLocation={activeLocation}
+          radiusKm={radiusKm}
+          listingsWithDistance={listingsWithDistance}
+          onSelectListing={(item) => setSelectedListingId(item.id)}
+        />
+      </main>
+
+      <Footer
+        totalListings={listings.length}
+        donateCount={listings.filter((l) => l.intent === 'donate').length}
+        onOpenUpload={handleOpenUpload}
+        onJumpTo={handleJumpTo}
+      />
+
+      {/* Modals & Drawers */}
+      <DetailModal
+        item={selectedEntry?.item || null}
+        distanceKm={selectedEntry?.distanceKm ?? null}
+        isSaved={selectedEntry ? savedIds.includes(selectedEntry.item.id) : false}
+        isOwner={Boolean(selectedEntry && user?.id === selectedEntry.item.seller?.id)}
+        user={user}
+        onClose={() => setSelectedListingId(null)}
+        onToggleSave={handleToggleSave}
+        onPrimaryAction={handlePrimaryAction}
+      />
+
+      <AuthModal
+        isOpen={authModal.open}
+        initialMode={authModal.mode}
+        reason={authModal.reason}
+        users={users}
+        onClose={() => {
+          setAuthModal({ open: false, mode: 'login', reason: '' })
+          setPendingAction(null)
+        }}
+        onAuthSuccess={handleAuthSuccess}
+      />
+
+      <UploadModal
+        isOpen={uploadOpen}
+        user={user || DEFAULT_USERS[0]}
+        activeLocation={activeLocation}
+        onClose={() => setUploadOpen(false)}
+        onSubmit={handleCreateListing}
+      />
+
+      <TransactionModal
+        item={txEntry?.item || null}
+        distanceKm={txEntry?.distanceKm ?? null}
+        user={user || DEFAULT_USERS[0]}
+        onClose={() => setTxListingId(null)}
+        onConfirm={handleConfirmTransaction}
+      />
+
+      <MyActivityDrawer
+        isOpen={activityDrawer.open}
+        activeTab={activityDrawer.tab}
+        user={user}
+        myListings={myListings}
+        savedListings={savedListings}
+        orders={myOrders}
+        onChangeTab={(tab) => setActivityDrawer((prev) => ({ ...prev, tab }))}
+        onClose={() => setActivityDrawer((prev) => ({ ...prev, open: false }))}
+        onDeleteListing={handleDeleteListing}
+        onSelectListing={(item) => setSelectedListingId(item.id)}
+        onToggleSave={handleToggleSave}
+        onOpenUpload={handleOpenUpload}
+      />
+
+      <Toast toast={toast} />
+    </div>
+  )
+}
