@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { X, Eye, Sparkles, Upload, MapPin, Check, Trash2 } from 'lucide-react'
-import { CONDITIONS, FRAME_STYLES, PRESET_LOCATIONS } from '../data/seedData'
+import { X, Eye, Sparkles, Upload, MapPin, Check, Trash2, Navigation, Loader2, ExternalLink } from 'lucide-react'
+import { CONDITIONS, FRAME_STYLES } from '../data/seedData'
 import EyewearArt from './EyewearArt'
-import { formatDiopter, formatPrice } from '../utils/geo'
+import { formatDiopter, formatPrice, reverseGeocode } from '../utils/geo'
 
 const INITIAL_RX = {
   rightSph: '-1.50',
@@ -30,7 +30,8 @@ export default function UploadModal({
   const [price, setPrice] = useState('')
   const [description, setDescription] = useState('')
   const [condition, setCondition] = useState('Like New')
-  const [locationId, setLocationId] = useState(activeLocation?.id || PRESET_LOCATIONS[0].id)
+  const [liveLocation, setLiveLocation] = useState(null)
+  const [isLocating, setIsLocating] = useState(false)
   const [frameStyle, setFrameStyle] = useState('tortoise-rect')
   const [imageUrl, setImageUrl] = useState(null)
   const [rx, setRx] = useState(INITIAL_RX)
@@ -58,7 +59,7 @@ export default function UploadModal({
       )
       setDescription(editingListing.description || '')
       setCondition(editingListing.condition || 'Like New')
-      setLocationId(editingListing.location?.id || activeLocation?.id || PRESET_LOCATIONS[0].id)
+      setLiveLocation(editingListing.location || null)
       setFrameStyle(editingListing.frameStyle || 'tortoise-rect')
       setImageUrl(editingListing.imageUrl || null)
       if (editingListing.prescription) {
@@ -79,6 +80,7 @@ export default function UploadModal({
     setCategory('prescription')
     setIntents(['sell'])
     setSaleType('with-frame')
+    setLiveLocation(null)
     setCompany('')
     setTitle('')
     setPrice('')
@@ -87,9 +89,8 @@ export default function UploadModal({
     setFrameStyle('tortoise-rect')
     setImageUrl(null)
     setRx(INITIAL_RX)
-    if (activeLocation?.id && activeLocation.id !== 'gps') {
-      setLocationId(activeLocation.id)
-    }
+    setLiveLocation(null)
+    setIsLocating(false)
   }, [isOpen, editingListing, activeLocation])
 
   // Auto-select matching default studio style when switching category
@@ -110,8 +111,36 @@ export default function UploadModal({
       : 'donate'
   const isDonate = intents.length === 1 && intents.includes('donate')
   const availableStyles = FRAME_STYLES.filter((f) => f.category === category)
-  const selectedLocation =
-    PRESET_LOCATIONS.find((l) => l.id === locationId) || PRESET_LOCATIONS[0]
+
+  const handleFetchLiveLocation = () => {
+    if (!navigator.geolocation) {
+      setError('Live location is not supported by your browser.')
+      return
+    }
+    setIsLocating(true)
+    setError('')
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5))
+        const lng = Number(pos.coords.longitude.toFixed(5))
+        const place = await reverseGeocode(lat, lng)
+        setLiveLocation({
+          id: 'gps',
+          area: place.area,
+          city: place.city,
+          fullAddress: place.fullAddress,
+          lat,
+          lng,
+        })
+        setIsLocating(false)
+      },
+      () => {
+        setIsLocating(false)
+        setError('Please allow location access to capture your live pickup location.')
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+    )
+  }
 
   const toggleIntent = (id) => {
     setIntents((prev) => {
@@ -145,6 +174,10 @@ export default function UploadModal({
     e.preventDefault()
     setError('')
 
+    if (!liveLocation) {
+      setError('Please click live location to capture your pickup location before publishing.')
+      return
+    }
     if (!imageUrl) {
       setError('Please upload a real photo of your glasses before publishing.')
       return
@@ -201,7 +234,7 @@ export default function UploadModal({
             },
           }
         : {}),
-      location: selectedLocation,
+      location: liveLocation,
       seller: editingListing
         ? editingListing.seller
         : {
@@ -226,6 +259,7 @@ export default function UploadModal({
     setRx(INITIAL_RX)
     setIntents(['sell'])
     setSaleType('with-frame')
+    setLiveLocation(null)
   }
 
   return (
@@ -609,21 +643,71 @@ export default function UploadModal({
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#4F4A43]">
-                  Pickup Location
+                  Pickup Location <span className="text-[#8C3B3B]">*</span>
                 </label>
-                <select
-                  value={locationId}
-                  onChange={(e) => setLocationId(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[#DDD6C9] bg-white px-3 text-sm text-[#171614] focus:border-[#22443A] focus:outline-none cursor-pointer"
+                <button
+                  type="button"
+                  onClick={handleFetchLiveLocation}
+                  disabled={isLocating}
+                  className={`flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition cursor-pointer disabled:opacity-60 ${
+                    liveLocation
+                      ? 'border-[#22443A] bg-[#EEF3F1] text-[#22443A]'
+                      : !liveLocation && error.toLowerCase().includes('location')
+                        ? 'border-[#8C3B3B] bg-[#FBF3F3] text-[#8C3B3B]'
+                        : 'border-[#DDD6C9] bg-white text-[#171614] hover:border-[#22443A]'
+                  }`}
                 >
-                  {PRESET_LOCATIONS.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.area}
-                    </option>
-                  ))}
-                </select>
+                  {isLocating ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                      <span className="truncate">Locating…</span>
+                    </>
+                  ) : liveLocation ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{liveLocation.area}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Navigation className="h-3.5 w-3.5 shrink-0 text-[#22443A]" />
+                      <span className="truncate">Use Live Location</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
+
+            {liveLocation && (
+              <div className="space-y-1.5 rounded-xl border border-[#DCE6E1] bg-[#EEF3F1]/70 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#22443A]">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    <span>Complete Pickup Address (add house no. / landmark)</span>
+                  </label>
+                  <a
+                    href={`https://www.google.com/maps?q=${liveLocation.lat},${liveLocation.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#22443A] underline underline-offset-2 hover:text-[#171614]"
+                  >
+                    Map pin
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                <input
+                  type="text"
+                  value={liveLocation.fullAddress || liveLocation.area || ''}
+                  onChange={(e) =>
+                    setLiveLocation((prev) => ({ ...prev, fullAddress: e.target.value }))
+                  }
+                  placeholder="House no., street/gali, colony, landmark, city, pincode"
+                  className="h-9 w-full rounded-lg border border-[#C6DDD3] bg-white px-3 text-xs text-[#171614] focus:border-[#22443A] focus:outline-none"
+                />
+                <p className="text-[10px] text-[#567066]">
+                  Auto-filled from GPS ({liveLocation.lat.toFixed(5)}, {liveLocation.lng.toFixed(5)}). Edit to add exact house/colony/landmark missing from free map data.
+                </p>
+              </div>
+            )}
 
             {error && (
               <p className="rounded-xl bg-[#FBF1F1] px-3.5 py-2.5 text-xs font-medium text-[#8C3B3B]">
@@ -662,7 +746,7 @@ export default function UploadModal({
                 </span>
                 <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/92 px-2.5 py-1 text-[11px] font-medium text-[#2F2C27]">
                   <MapPin className="h-3 w-3 text-[#22443A]" />
-                  {selectedLocation.area}
+                  {liveLocation ? liveLocation.area : 'Live location required'}
                 </span>
               </div>
               <div className="p-4">

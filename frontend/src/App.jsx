@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SearchX, Plus } from 'lucide-react'
 import { INITIAL_LISTINGS, PRESET_LOCATIONS } from './data/seedData'
-import { calculateDistanceKm, formatDiopter } from './utils/geo'
+import { calculateDistanceKm, formatDiopter, reverseGeocode } from './utils/geo'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import LocationBar from './components/LocationBar'
@@ -224,17 +224,21 @@ export default function App() {
     }
     setIsLocating(true)
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
+        const lat = pos.coords.latitude
+        const lng = pos.coords.longitude
+        const place = await reverseGeocode(lat, lng)
         setActiveLocation({
           id: 'gps',
-          area: 'Current Location',
-          city: 'Near You',
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
+          area: place.area,
+          city: place.city,
+          fullAddress: place.fullAddress,
+          lat,
+          lng,
         })
         setRadiusKm(15)
         setIsLocating(false)
-        showToast('Showing glasses within 15 km of your live location.')
+        showToast(`Showing glasses within 15 km of ${place.fullAddress || place.area}.`)
       },
       () => {
         setIsLocating(false)

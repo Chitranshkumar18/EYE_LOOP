@@ -1,4 +1,4 @@
-import { X, MapPin, Heart, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil } from 'lucide-react'
+import { X, MapPin, Heart, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil, ExternalLink } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
 
@@ -113,6 +113,25 @@ export default function DetailModal({
                 {formatDistance(distanceKm)}
               </span>
             </div>
+            {(item.location?.fullAddress || (item.location?.lat && item.location?.lng)) && (
+              <div className="mt-2.5 flex items-start justify-between gap-2 text-xs leading-relaxed text-[#5C564E]">
+                <p className="flex items-start gap-1.5">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#22443A]" />
+                  <span>{item.location.fullAddress || item.location.area}</span>
+                </p>
+                {item.location?.lat != null && item.location?.lng != null && (
+                  <a
+                    href={`https://www.google.com/maps?q=${item.location.lat},${item.location.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 font-medium text-[#22443A] underline underline-offset-2 hover:text-[#171614]"
+                  >
+                    Open map
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
