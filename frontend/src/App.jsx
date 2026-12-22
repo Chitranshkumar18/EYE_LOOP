@@ -23,6 +23,7 @@ const STORAGE_KEYS = {
   saved: 'ew_saved_v1',
   orders: 'ew_orders_v1',
   chats: 'ew_chats_v1',
+  theme: 'ew_theme_v1',
 }
 
 const DEFAULT_USERS = [
@@ -55,6 +56,13 @@ export default function App() {
   const [savedIds, setSavedIds] = useState(() => loadJson(STORAGE_KEYS.saved, []))
   const [orders, setOrders] = useState(() => loadJson(STORAGE_KEYS.orders, []))
   const [chats, setChats] = useState(() => loadJson(STORAGE_KEYS.chats, {}))
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.theme) === 'dark' ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
 
   // Location & filters (defaults to 15 km range around Connaught Place)
   const [activeLocation, setActiveLocation] = useState(PRESET_LOCATIONS[0])
@@ -123,6 +131,19 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.chats, JSON.stringify(chats))
   }, [chats])
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, theme)
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme])
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+  }
 
   const showToast = (message, tone = 'success') => {
     setToast({ message, tone })
@@ -402,6 +423,8 @@ export default function App() {
         onOpenUpload={handleOpenUpload}
         onOpenActivity={(tab) => setActivityDrawer({ open: true, tab })}
         onJumpTo={handleJumpTo}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
       <main>

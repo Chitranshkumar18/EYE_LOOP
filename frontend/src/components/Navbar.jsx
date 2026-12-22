@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles } from 'lucide-react'
+import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles, Sun, Moon } from 'lucide-react'
 
 export default function Navbar({
   user,
@@ -12,6 +12,8 @@ export default function Navbar({
   onOpenUpload,
   onOpenActivity,
   onJumpTo,
+  theme = 'light',
+  onToggleTheme,
 }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -68,6 +70,21 @@ export default function Navbar({
 
         {/* Right Actions */}
         <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Theme toggle button (placed between Donate and location badge) */}
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2DCD1] bg-white text-[#3C3833] transition hover:border-[#22443A]/40 hover:text-[#171614] cursor-pointer"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4 text-[#E2B078]" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
+
           {/* Location badge */}
           <button
             type="button"

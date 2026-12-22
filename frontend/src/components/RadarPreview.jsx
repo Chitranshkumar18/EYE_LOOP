@@ -47,7 +47,7 @@ export default function RadarPreview({
       id="nearby-radar"
       className="mx-auto max-w-7xl px-4 pb-6 pt-16 sm:px-6 lg:px-8"
     >
-      <div className="overflow-hidden rounded-[28px] border border-[#E6E1D8] bg-[#171614] text-[#FAF8F5] shadow-[0_24px_60px_-30px_rgba(23,22,20,0.45)]">
+      <div data-surface="dark" className="overflow-hidden rounded-[28px] border border-[#E6E1D8] bg-[#171614] text-[#FAF8F5] shadow-[0_24px_60px_-30px_rgba(23,22,20,0.45)]">
         <div className="grid grid-cols-1 items-center gap-8 p-6 sm:p-10 lg:grid-cols-12">
           {/* Left Copy & Active Pin Card */}
           <div className="lg:col-span-5">

@@ -126,7 +126,7 @@ export default function Hero({
 
           {/* Right Live 10–15 km Proximity Map Card */}
           <div className="relative lg:col-span-6">
-            <div className="overflow-hidden rounded-[28px] border border-[#E6E1D8] bg-[#171614] p-5 text-[#FAF8F5] shadow-[0_24px_60px_-30px_rgba(23,22,20,0.45)] sm:p-6">
+            <div data-surface="dark" className="overflow-hidden rounded-[28px] border border-[#E6E1D8] bg-[#171614] p-5 text-[#FAF8F5] shadow-[0_24px_60px_-30px_rgba(23,22,20,0.45)] sm:p-6">
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-xs font-medium text-[#D8E6DF]">
                   <Radar className="h-3.5 w-3.5 text-[#8EC0AE]" />
