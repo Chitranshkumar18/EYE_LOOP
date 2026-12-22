@@ -11,7 +11,7 @@ import RadarPreview from './components/RadarPreview'
 import DetailModal from './components/DetailModal'
 import AuthModal from './components/AuthModal'
 import UploadModal from './components/UploadModal'
-import TransactionModal from './components/TransactionModal'
+import ChatModal from './components/ChatModal'
 import MyActivityDrawer from './components/MyActivityDrawer'
 import Footer from './components/Footer'
 import Toast from './components/Toast'
@@ -22,6 +22,7 @@ const STORAGE_KEYS = {
   currentUser: 'ew_current_user_v1',
   saved: 'ew_saved_v1',
   orders: 'ew_orders_v1',
+  chats: 'ew_chats_v1',
 }
 
 const DEFAULT_USERS = [
@@ -53,6 +54,7 @@ export default function App() {
   const [user, setUser] = useState(() => loadJson(STORAGE_KEYS.currentUser, null))
   const [savedIds, setSavedIds] = useState(() => loadJson(STORAGE_KEYS.saved, []))
   const [orders, setOrders] = useState(() => loadJson(STORAGE_KEYS.orders, []))
+  const [chats, setChats] = useState(() => loadJson(STORAGE_KEYS.chats, {}))
 
   // Location & filters (defaults to 15 km range around Connaught Place)
   const [activeLocation, setActiveLocation] = useState(PRESET_LOCATIONS[0])
@@ -117,6 +119,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders))
   }, [orders])
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.chats, JSON.stringify(chats))
+  }, [chats])
 
   const showToast = (message, tone = 'success') => {
     setToast({ message, tone })
@@ -352,27 +358,31 @@ export default function App() {
     showToast('Listing removed.', 'info')
   }
 
-  const handleConfirmTransaction = (tx) => {
-    setOrders((prev) => [tx, ...prev])
-    setListings((prev) =>
-      prev.map((item) => {
-        if (item.id !== tx.listingId) return item
-        const nextStatus =
-          item.intent === 'donate'
-            ? 'donated'
-            : item.intent === 'exchange'
-              ? 'exchanged'
-              : 'sold'
-        return { ...item, status: nextStatus }
-      })
-    )
-    showToast(
-      tx.intent === 'donate'
-        ? 'Donation request sent!'
-        : tx.intent === 'exchange'
-          ? 'Exchange proposal sent!'
-          : 'Purchase confirmed!'
-    )
+  const chatKey =
+    txEntry && user ? `${txEntry.item.id}_${user.id}` : null
+
+  const activeChatMessages = useMemo(() => {
+    if (!txEntry || !user || !chatKey) return []
+    const existing = chats[chatKey]
+    if (existing && existing.length > 0) return existing
+    const sellerName = txEntry.item.seller?.name || 'Seller'
+    return [
+      {
+        id: `welcome-${txEntry.item.id}`,
+        senderRole: 'seller',
+        senderName: sellerName,
+        text: `Hi ${user.name.split(' ')[0]}! Thanks for reaching out about my ${txEntry.item.company} ${txEntry.item.title}. Let me know if you have any questions or want to plan a meetup nearby.`,
+        createdAt: new Date().toISOString(),
+      },
+    ]
+  }, [chats, chatKey, txEntry, user])
+
+  const handleSendChatMessage = (msg) => {
+    if (!chatKey) return
+    setChats((prev) => {
+      const current = prev[chatKey]?.length ? prev[chatKey] : activeChatMessages
+      return { ...prev, [chatKey]: [...current, msg] }
+    })
   }
 
   return (
@@ -560,12 +570,13 @@ export default function App() {
         onSubmit={handleSaveListing}
       />
 
-      <TransactionModal
+      <ChatModal
         item={txEntry?.item || null}
         distanceKm={txEntry?.distanceKm ?? null}
         user={user || DEFAULT_USERS[0]}
+        messages={activeChatMessages}
         onClose={() => setTxListingId(null)}
-        onConfirm={handleConfirmTransaction}
+        onSendMessage={handleSendChatMessage}
       />
 
       <MyActivityDrawer
