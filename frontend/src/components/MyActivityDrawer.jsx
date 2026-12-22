@@ -1,4 +1,4 @@
-import { X, Trash2, Heart, Package, ShoppingBag, Plus } from 'lucide-react'
+import { X, Trash2, Heart, Package, ShoppingBag, Plus, Pencil } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatPrice } from '../utils/geo'
 
@@ -12,6 +12,7 @@ export default function MyActivityDrawer({
   onChangeTab,
   onClose,
   onDeleteListing,
+  onEditListing,
   onSelectListing,
   onToggleSave,
   onOpenUpload,
@@ -172,14 +173,27 @@ export default function MyActivityDrawer({
                       <span className="capitalize text-[#6C665E]">{item.status}</span>
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteListing(item.id)}
-                    aria-label="Delete listing"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8C3B3B] hover:bg-[#FBF3F3] cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose()
+                        onEditListing(item)
+                      }}
+                      aria-label="Edit listing"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#22443A] hover:bg-[#EEF3F1] cursor-pointer"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteListing(item.id)}
+                      aria-label="Delete listing"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#8C3B3B] hover:bg-[#FBF3F3] cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               ))
             ))}

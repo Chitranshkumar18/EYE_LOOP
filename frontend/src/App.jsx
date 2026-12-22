@@ -67,6 +67,7 @@ export default function App() {
   const [selectedListingId, setSelectedListingId] = useState(null)
   const [authModal, setAuthModal] = useState({ open: false, mode: 'login', reason: '' })
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [editingListing, setEditingListing] = useState(null)
   const [txListingId, setTxListingId] = useState(null)
   const [activityDrawer, setActivityDrawer] = useState({ open: false, tab: 'saved' })
   const [pendingAction, setPendingAction] = useState(null)
@@ -79,7 +80,10 @@ export default function App() {
       if (authModal.open) {
         setAuthModal({ open: false, mode: 'login', reason: '' })
         setPendingAction(null)
-      } else if (uploadOpen) setUploadOpen(false)
+      } else if (uploadOpen) {
+        setUploadOpen(false)
+        setEditingListing(null)
+      }
       else if (txListingId) setTxListingId(null)
       else if (selectedListingId) setSelectedListingId(null)
       else if (activityDrawer.open) setActivityDrawer((prev) => ({ ...prev, open: false }))
@@ -236,6 +240,7 @@ export default function App() {
 
   // Auth-gated Upload
   const handleOpenUpload = () => {
+    setEditingListing(null)
     if (!user) {
       setPendingAction({ type: 'upload' })
       setAuthModal({
@@ -310,14 +315,29 @@ export default function App() {
     })
   }
 
-  const handleCreateListing = (newListing) => {
-    setListings((prev) => [newListing, ...prev])
+  const handleEditListing = (item) => {
+    setSelectedListingId(null)
+    setEditingListing(item)
+    setUploadOpen(true)
+  }
+
+  const handleSaveListing = (savedListing) => {
+    if (editingListing) {
+      setListings((prev) =>
+        prev.map((item) => (item.id === savedListing.id ? savedListing : item))
+      )
+      setEditingListing(null)
+      setUploadOpen(false)
+      showToast('Listing updated!')
+      return
+    }
+    setListings((prev) => [savedListing, ...prev])
     setUploadOpen(false)
     setRadiusKm((r) => (r < 15 ? 15 : r))
     setCategory('all')
     setIntent('all')
     showToast(
-      newListing.category === 'fashion'
+      savedListing.category === 'fashion'
         ? 'Fashion glasses listed live!'
         : 'Prescription glasses listed with optical details!'
     )
@@ -513,6 +533,7 @@ export default function App() {
         onClose={() => setSelectedListingId(null)}
         onToggleSave={handleToggleSave}
         onPrimaryAction={handlePrimaryAction}
+        onEditListing={handleEditListing}
       />
 
       <AuthModal
@@ -531,8 +552,12 @@ export default function App() {
         isOpen={uploadOpen}
         user={user || DEFAULT_USERS[0]}
         activeLocation={activeLocation}
-        onClose={() => setUploadOpen(false)}
-        onSubmit={handleCreateListing}
+        editingListing={editingListing}
+        onClose={() => {
+          setUploadOpen(false)
+          setEditingListing(null)
+        }}
+        onSubmit={handleSaveListing}
       />
 
       <TransactionModal
@@ -553,6 +578,7 @@ export default function App() {
         onChangeTab={(tab) => setActivityDrawer((prev) => ({ ...prev, tab }))}
         onClose={() => setActivityDrawer((prev) => ({ ...prev, open: false }))}
         onDeleteListing={handleDeleteListing}
+        onEditListing={handleEditListing}
         onSelectListing={(item) => setSelectedListingId(item.id)}
         onToggleSave={handleToggleSave}
         onOpenUpload={handleOpenUpload}

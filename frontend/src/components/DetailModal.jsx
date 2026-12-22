@@ -1,4 +1,4 @@
-import { X, MapPin, Heart, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles } from 'lucide-react'
+import { X, MapPin, Heart, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
 
@@ -11,6 +11,7 @@ export default function DetailModal({
   onClose,
   onToggleSave,
   onPrimaryAction,
+  onEditListing,
 }) {
   if (!item) return null
 
@@ -212,9 +213,14 @@ export default function DetailModal({
 
             <div className="flex items-center gap-2.5">
               {isOwner ? (
-                <div className="flex-1 rounded-full border border-[#DFD8CB] bg-white py-3 text-center text-sm font-medium text-[#171614]">
-                  This is your active listing
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onEditListing(item)}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#22443A] py-3 text-sm font-medium text-white transition hover:bg-[#18322B] cursor-pointer"
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Your Listing
+                </button>
               ) : (
                 <button
                   type="button"

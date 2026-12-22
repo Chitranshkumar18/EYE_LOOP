@@ -14,7 +14,14 @@ const INITIAL_RX = {
   pd: '62',
 }
 
-export default function UploadModal({ isOpen, user, activeLocation, onClose, onSubmit }) {
+export default function UploadModal({
+  isOpen,
+  user,
+  activeLocation,
+  editingListing = null,
+  onClose,
+  onSubmit,
+}) {
   const [category, setCategory] = useState('prescription') // 'prescription' | 'fashion'
   const [intents, setIntents] = useState(['sell']) // multi-select: 'sell' | 'exchange' | 'donate'
   const [saleType, setSaleType] = useState('with-frame') // rx only: 'with-frame' | 'only-lens'
@@ -30,13 +37,60 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (isOpen) {
-      setError('')
-      if (activeLocation?.id && activeLocation.id !== 'gps') {
-        setLocationId(activeLocation.id)
+    if (!isOpen) return
+    setError('')
+    if (editingListing) {
+      setCategory(editingListing.category || 'prescription')
+      setIntents(
+        editingListing.intents?.length
+          ? editingListing.intents
+          : [editingListing.intent || 'sell']
+      )
+      setSaleType(editingListing.saleType || 'with-frame')
+      setCompany(editingListing.company || '')
+      setTitle(editingListing.title || '')
+      setPrice(
+        editingListing.price != null && editingListing.price > 0
+          ? String(editingListing.price)
+          : editingListing.intents?.length === 1 && editingListing.intents[0] === 'donate'
+            ? ''
+            : String(editingListing.price ?? '')
+      )
+      setDescription(editingListing.description || '')
+      setCondition(editingListing.condition || 'Like New')
+      setLocationId(editingListing.location?.id || activeLocation?.id || PRESET_LOCATIONS[0].id)
+      setFrameStyle(editingListing.frameStyle || 'tortoise-rect')
+      setImageUrl(editingListing.imageUrl || null)
+      if (editingListing.prescription) {
+        setRx({
+          rightSph: String(editingListing.prescription.rightSph ?? 0),
+          leftSph: String(editingListing.prescription.leftSph ?? 0),
+          rightCyl: String(editingListing.prescription.rightCyl ?? 0),
+          leftCyl: String(editingListing.prescription.leftCyl ?? 0),
+          rightAxis: String(editingListing.prescription.rightAxis ?? 0),
+          leftAxis: String(editingListing.prescription.leftAxis ?? 0),
+          pd: String(editingListing.prescription.pd ?? 62),
+        })
+      } else {
+        setRx(INITIAL_RX)
       }
+      return
     }
-  }, [isOpen, activeLocation])
+    setCategory('prescription')
+    setIntents(['sell'])
+    setSaleType('with-frame')
+    setCompany('')
+    setTitle('')
+    setPrice('')
+    setDescription('')
+    setCondition('Like New')
+    setFrameStyle('tortoise-rect')
+    setImageUrl(null)
+    setRx(INITIAL_RX)
+    if (activeLocation?.id && activeLocation.id !== 'gps') {
+      setLocationId(activeLocation.id)
+    }
+  }, [isOpen, editingListing, activeLocation])
 
   // Auto-select matching default studio style when switching category
   const handleCategoryChange = (nextCategory) => {
@@ -122,7 +176,7 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
       (isRx ? `${company.trim()} Optical Frame` : `${company.trim()} Fashion Frame`)
 
     const newListing = {
-      id: `ew-${Date.now()}`,
+      id: editingListing ? editingListing.id : `ew-${Date.now()}`,
       title: generatedTitle,
       company: company.trim(),
       category,
@@ -148,15 +202,17 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
           }
         : {}),
       location: selectedLocation,
-      seller: {
-        id: user.id,
-        name: user.name,
-        initials: user.initials,
-        verified: true,
-        rating: user.rating || 5.0,
-      },
-      status: 'available',
-      createdAt: new Date().toISOString(),
+      seller: editingListing
+        ? editingListing.seller
+        : {
+            id: user.id,
+            name: user.name,
+            initials: user.initials,
+            verified: true,
+            rating: user.rating || 5.0,
+          },
+      status: editingListing ? editingListing.status : 'available',
+      createdAt: editingListing ? editingListing.createdAt : new Date().toISOString(),
     }
 
     onSubmit(newListing)
@@ -188,10 +244,12 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
         <div className="flex items-center justify-between border-b border-[#E6E1D8] bg-white px-5 py-4 sm:px-7">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#22443A]">
-              List Your Eyewear
+              {editingListing ? 'Edit Your Listing' : 'List Your Eyewear'}
             </p>
             <h2 className="font-display text-2xl text-[#171614] sm:text-3xl">
-              Upload second-hand or fashion glasses
+              {editingListing
+                ? 'Update your glasses listing'
+                : 'Upload second-hand or fashion glasses'}
             </h2>
           </div>
           <button
@@ -578,7 +636,9 @@ export default function UploadModal({ isOpen, user, activeLocation, onClose, onS
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#22443A] text-sm font-medium text-[#FAF8F5] shadow-sm transition hover:bg-[#18322B] cursor-pointer"
             >
               <Check className="h-4 w-4" />
-              Publish {isRx ? 'Prescription' : 'Fashion'} Listing
+              {editingListing
+                ? 'Save Changes'
+                : `Publish ${isRx ? 'Prescription' : 'Fashion'} Listing`}
             </button>
           </div>
 
