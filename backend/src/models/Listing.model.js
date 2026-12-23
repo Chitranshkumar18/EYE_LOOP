@@ -1,7 +1,7 @@
 
-import mongoose from "mongoose";
+import mongoose, {Schema} from "mongoose";
 
-const prescriptionSchema = new mongoose.Schema(
+const prescriptionSchema = new Schema(
   {
     rightSph: {
       type: Number,
