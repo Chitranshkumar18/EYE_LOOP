@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles, Sun, Moon } from 'lucide-react'
+import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles, Sun, Moon, ShoppingBag } from 'lucide-react'
 
 export default function Navbar({
   user,
@@ -11,6 +11,7 @@ export default function Navbar({
   onLogout,
   onOpenUpload,
   onOpenActivity,
+  onOpenProfile,
   onJumpTo,
   theme = 'light',
   onToggleTheme,
@@ -123,8 +124,12 @@ export default function Navbar({
                 onClick={() => setUserMenuOpen((prev) => !prev)}
                 className="flex items-center gap-2 rounded-full border border-[#E2DCD1] bg-white py-1 pl-1.5 pr-3 text-sm font-medium text-[#171614] transition hover:border-[#171614]/30 cursor-pointer"
               >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#22443A] text-xs font-semibold text-[#FAF8F5]">
-                  {user.initials}
+                <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-[#22443A] text-xs font-semibold text-[#FAF8F5]">
+                  {user.avatarUrl ? (
+                    <img src={user.avatarUrl} alt={user.name} className="h-full w-full object-cover" />
+                  ) : (
+                    user.initials
+                  )}
                 </span>
                 <span className="max-w-[96px] truncate">{user.name.split(' ')[0]}</span>
               </button>
@@ -144,12 +149,23 @@ export default function Navbar({
                       type="button"
                       onClick={() => {
                         setUserMenuOpen(false)
-                        onOpenActivity('listings')
+                        onOpenProfile?.('listings')
                       }}
                       className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[#3C3833] transition hover:bg-[#F5F2EC] cursor-pointer"
                     >
+                      <User className="h-4 w-4 text-[#22443A]" />
+                      My Profile
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserMenuOpen(false)
+                        onOpenProfile?.('listings')
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[#3C3833] transition hover:bg-[#F5F2EC] cursor-pointer"
+                    >
                       <Package className="h-4 w-4 text-[#22443A]" />
-                      My Listings & Activity
+                      My Listings
                       {myActivityCount > 0 && (
                         <span className="ml-auto rounded-full bg-[#F3F0EA] px-2 py-0.5 text-[11px] font-medium text-[#171614]">
                           {myActivityCount}
@@ -160,13 +176,24 @@ export default function Navbar({
                       type="button"
                       onClick={() => {
                         setUserMenuOpen(false)
-                        onOpenActivity('saved')
+                        onOpenProfile?.('saved')
                       }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[#3C3833] transition hover:bg-[#F5F2EC] cursor-pointer"
                     >
                       <Heart className="h-4 w-4 text-[#A66E38]" />
                       Saved Frames
                       <span className="ml-auto text-xs text-[#6C665E]">{savedCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserMenuOpen(false)
+                        onOpenProfile?.('orders')
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[#3C3833] transition hover:bg-[#F5F2EC] cursor-pointer"
+                    >
+                      <ShoppingBag className="h-4 w-4 text-[#22443A]" />
+                      Order History
                     </button>
                     <button
                       type="button"
@@ -262,12 +289,12 @@ export default function Navbar({
                   type="button"
                   onClick={() => {
                     setMobileOpen(false)
-                    onOpenActivity('listings')
+                    onOpenProfile?.('listings')
                   }}
                   className="flex items-center gap-2 rounded-xl bg-white px-3 py-2.5 text-sm font-medium text-[#171614] border border-[#E6E1D8]"
                 >
                   <Sparkles className="h-4 w-4 text-[#22443A]" />
-                  My Listings & Orders
+                  My Profile (Listings, Saved & Orders)
                 </button>
                 <button
                   type="button"

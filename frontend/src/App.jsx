@@ -13,6 +13,7 @@ import AuthModal from './components/AuthModal'
 import UploadModal from './components/UploadModal'
 import ChatModal from './components/ChatModal'
 import MyActivityDrawer from './components/MyActivityDrawer'
+import UserProfileView from './components/UserProfileView'
 import Footer from './components/Footer'
 import Toast from './components/Toast'
 
@@ -80,6 +81,7 @@ export default function App() {
   const [editingListing, setEditingListing] = useState(null)
   const [txListingId, setTxListingId] = useState(null)
   const [activityDrawer, setActivityDrawer] = useState({ open: false, tab: 'saved' })
+  const [profileView, setProfileView] = useState({ open: false, tab: 'listings' })
   const [pendingAction, setPendingAction] = useState(null)
   const [toast, setToast] = useState(null)
 
@@ -215,6 +217,28 @@ export default function App() {
     () => (user ? orders.filter((o) => o.buyerName === user.name) : []),
     [orders, user]
   )
+  const myChatHistory = useMemo(() => {
+    if (!user) return []
+    const suffix = `_${user.id}`
+    return Object.entries(chats)
+      .filter(([key, msgs]) => key.endsWith(suffix) && Array.isArray(msgs) && msgs.length > 0)
+      .map(([chatKey, msgs]) => {
+        const listingId = chatKey.slice(0, -suffix.length)
+        const item = listings.find((l) => l.id === listingId)
+        if (!item) return null
+        return {
+          chatKey,
+          item,
+          count: msgs.length,
+          lastMessage: msgs[msgs.length - 1],
+        }
+      })
+      .filter(Boolean)
+      .sort(
+        (a, b) =>
+          new Date(b.lastMessage?.createdAt || 0) - new Date(a.lastMessage?.createdAt || 0)
+      )
+  }, [chats, listings, user])
 
   const hasActiveFilters =
     category !== 'all' || intent !== 'all' || searchQuery.trim() !== '' || sortBy !== 'nearest'
@@ -228,13 +252,21 @@ export default function App() {
 
   // Smooth jump helper
   const handleJumpTo = (targetId) => {
-    if (targetId === 'donate-filter') {
-      setIntent('donate')
-      setCategory('all')
-      document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const scrollNow = () => {
+      if (targetId === 'donate-filter') {
+        setIntent('donate')
+        setCategory('all')
+        document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        return
+      }
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    if (profileView.open) {
+      setProfileView((prev) => ({ ...prev, open: false }))
+      setTimeout(scrollNow, 60)
       return
     }
-    document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    scrollNow()
   }
 
   // Geolocation API handler
@@ -335,7 +367,43 @@ export default function App() {
   const handleLogout = () => {
     setUser(null)
     setPendingAction(null)
+    setProfileView({ open: false, tab: 'listings' })
     showToast('You have signed out.', 'info')
+  }
+
+  const handleOpenProfile = (tab = 'listings') => {
+    if (!user) {
+      setAuthModal({
+        open: true,
+        mode: 'login',
+        reason: 'Sign in to view your profile, listings, saved frames, and order history.',
+      })
+      return
+    }
+    setProfileView({ open: true, tab })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleUpdateProfile = (updates) => {
+    if (!user) return
+    const updatedUser = { ...user, ...updates }
+    setUser(updatedUser)
+    setUsers((prev) => prev.map((u) => (u.id === user.id ? updatedUser : u)))
+    setListings((prev) =>
+      prev.map((item) =>
+        item.seller?.id === user.id
+          ? {
+              ...item,
+              seller: {
+                ...item.seller,
+                name: updatedUser.name,
+                initials: updatedUser.initials,
+              },
+            }
+          : item
+      )
+    )
+    showToast('Profile updated!')
   }
 
   const handleToggleSave = (id) => {
@@ -417,17 +485,40 @@ export default function App() {
         activeLocation={activeLocation}
         radiusKm={radiusKm}
         savedCount={savedIds.length}
-        myActivityCount={myListings.length + myOrders.length}
+        myActivityCount={myListings.length + myOrders.length + myChatHistory.length}
         onOpenAuth={(mode, reason) => setAuthModal({ open: true, mode, reason })}
         onLogout={handleLogout}
         onOpenUpload={handleOpenUpload}
         onOpenActivity={(tab) => setActivityDrawer({ open: true, tab })}
+        onOpenProfile={handleOpenProfile}
         onJumpTo={handleJumpTo}
         theme={theme}
         onToggleTheme={handleToggleTheme}
       />
 
       <main>
+        {profileView.open && user ? (
+          <UserProfileView
+            user={user}
+            initialTab={profileView.tab}
+            myListings={myListings}
+            savedListings={savedListings}
+            orders={myOrders}
+            chatHistory={myChatHistory}
+            onBack={() => {
+              setProfileView((prev) => ({ ...prev, open: false }))
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onUpdateProfile={handleUpdateProfile}
+            onOpenUpload={handleOpenUpload}
+            onEditListing={handleEditListing}
+            onDeleteListing={handleDeleteListing}
+            onSelectListing={(item) => setSelectedListingId(item.id)}
+            onToggleSave={handleToggleSave}
+            onOpenChat={(item) => setTxListingId(item.id)}
+          />
+        ) : (
+          <>
         <Hero
           nearbyCount={inRangeListings.length}
           donateCount={stats.donateCount}
@@ -555,6 +646,8 @@ export default function App() {
           listingsWithDistance={listingsWithDistance}
           onSelectListing={(item) => setSelectedListingId(item.id)}
         />
+          </>
+        )}
       </main>
 
       <Footer
