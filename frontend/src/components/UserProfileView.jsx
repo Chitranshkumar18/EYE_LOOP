@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   ArrowLeft,
+  Camera,
   Check,
   CheckCircle2,
   Heart,
@@ -45,6 +46,8 @@ export default function UserProfileView({
   const [editingProfile, setEditingProfile] = useState(false)
   const [editName, setEditName] = useState(user?.name || '')
   const [editPhone, setEditPhone] = useState(user?.phone || '')
+  const [imageError, setImageError] = useState('')
+  const fileInputRef = useRef(null)
 
   useEffect(() => {
     setActiveTab(initialTab)
@@ -58,6 +61,33 @@ export default function UserProfileView({
   if (!user) return null
 
   const totalHistoryCount = orders.length + chatHistory.length
+
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      setImageError('Please choose a valid image file.')
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setImageError('Please choose an image smaller than 2 MB.')
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setImageError('')
+        onUpdateProfile({ avatarUrl: reader.result })
+      }
+    }
+    reader.onerror = () => {
+      setImageError('Could not read the selected image.')
+    }
+    reader.readAsDataURL(file)
+  }
 
   const handleSaveProfile = (e) => {
     e.preventDefault()
@@ -101,17 +131,43 @@ export default function UserProfileView({
       <div className="overflow-hidden rounded-[28px] border border-[#E6E1D8] bg-white p-5 shadow-[0_18px_44px_-26px_rgba(23,22,20,0.12)] sm:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            {user.avatarUrl ? (
-              <img
-                src={user.avatarUrl}
-                alt={user.name}
-                className="h-20 w-20 shrink-0 rounded-full border border-[#E2DCD1] object-cover"
+            <div className="relative h-20 w-20 shrink-0">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title={user.avatarUrl ? 'Update profile image' : 'Add profile image'}
+                aria-label={user.avatarUrl ? 'Update profile image' : 'Add profile image'}
+                className="group relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full cursor-pointer"
+              >
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="h-20 w-20 rounded-full border border-[#E2DCD1] object-cover transition group-hover:brightness-90"
+                  />
+                ) : (
+                  <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#22443A] font-display text-3xl text-[#FAF8F5] shadow-sm transition group-hover:bg-[#18322B]">
+                    {user.initials}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title={user.avatarUrl ? 'Update profile image' : 'Add profile image'}
+                aria-label={user.avatarUrl ? 'Update profile image' : 'Add profile image'}
+                className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#22443A] text-white shadow-sm transition hover:bg-[#18322B] cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5" />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageChange}
+                className="hidden"
               />
-            ) : (
-              <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#22443A] font-display text-3xl text-[#FAF8F5] shadow-sm">
-                {user.initials}
-              </span>
-            )}
+            </div>
 
             <div className="min-w-0">
               {editingProfile ? (
@@ -133,7 +189,28 @@ export default function UserProfileView({
                       className="h-9 rounded-xl border border-[#DDD6C9] bg-[#FAF8F5] px-3 text-sm text-[#171614] focus:border-[#22443A] focus:outline-none"
                     />
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#D4E2DC] bg-[#EEF3F1] px-3.5 py-1.5 text-xs font-medium text-[#22443A] transition hover:bg-[#E1ECE7] cursor-pointer"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      {user.avatarUrl ? 'Change Photo' : 'Add Photo'}
+                    </button>
+                    {user.avatarUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImageError('')
+                          onUpdateProfile({ avatarUrl: null })
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D8] bg-white px-3.5 py-1.5 text-xs font-medium text-[#8C3B3B] transition hover:bg-[#FBF3F3] cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Remove Photo
+                      </button>
+                    )}
                     <button
                       type="submit"
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#22443A] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#18322B] cursor-pointer"
@@ -145,6 +222,7 @@ export default function UserProfileView({
                       type="button"
                       onClick={() => {
                         setEditingProfile(false)
+                        setImageError('')
                         setEditName(user.name)
                         setEditPhone(user.phone || '')
                       }}
@@ -154,6 +232,9 @@ export default function UserProfileView({
                       Cancel
                     </button>
                   </div>
+                  {imageError && (
+                    <p className="text-xs font-medium text-[#8C3B3B]">{imageError}</p>
+                  )}
                 </form>
               ) : (
                 <>
@@ -187,6 +268,9 @@ export default function UserProfileView({
                       {user.rating?.toFixed(1) || '5.0'} rating
                     </span>
                   </div>
+                  {imageError && (
+                    <p className="mt-1.5 text-xs font-medium text-[#8C3B3B]">{imageError}</p>
+                  )}
                 </>
               )}
             </div>
