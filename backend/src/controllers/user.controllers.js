@@ -7,6 +7,13 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
+//1. Get logged-in user's profile
+//2. Update logged-in user's profile details
+//3. Update logged-in user's profile image
+//4. Delete logged-in user's account
+//5. Get a user's public profile and available listings
+
+
 // Cloudinary configuration
 cloudinary.v2.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -222,23 +229,35 @@ const updateProfileImage = asyncHandler(async (req, res) => {
 });
 
 // 4. Delete logged-in user's account
-const deleteUserAccount = asyncHandler(async (req, res) => {
-  const userId = getUserId(req);
 
-  const user = await User.findById(userId);
+// const deleteUserAccount = asyncHandler(async (req, res) => {
+//   const userId = getUserId(req);
 
-  if (!user) {
-    throw new ApiError(404, "User not found");
-  }
+//   const user = await User.findById(userId);
 
-  await Listing.deleteMany({ seller: userId });
-  await User.findByIdAndDelete(userId);
+//   if (!user) {
+//     throw new ApiError(404, "User not found");
+//   }
 
-  return res
-    .status(200)
-    .clearCookie("accessToken", cookieOptions)
-    .clearCookie("refreshToken", cookieOptions)
-    .json(new ApiResponse(200, {}, "User account deleted successfully"));
+//   await Listing.deleteMany({ seller: userId });
+//   await User.findByIdAndDelete(userId);
+
+//   return res
+//     .status(200)
+//     .clearCookie("accessToken", cookieOptions)
+//     .clearCookie("refreshToken", cookieOptions)
+//     .json(new ApiResponse(200, {}, "User account deleted successfully"));
+// });
+
+// 4. delete listing items of logged in user
+const deleteUserListings = asyncHandler(async (req, res) => {
+    const userId = getUserId(req);
+
+    await Listing.deleteMany({ seller: userId });
+
+    return res.status(200).json(
+        new ApiResponse(200, {}, "All your listings deleted successfully")
+    );
 });
 
 // 5. Get a user's public profile and available listings
@@ -277,6 +296,6 @@ export {
   getUserProfile,
   updateUserProfile,
   updateProfileImage,
-  deleteUserAccount,
   getUserPublicProfile,
+  deleteUserListings
 };
