@@ -1,5 +1,62 @@
 import { useState, useEffect } from 'react'
-import { X, Mail, Lock, User, Phone, ArrowRight, ShieldCheck } from 'lucide-react'
+import { X, Mail, Lock, User, Phone, ArrowRight, ShieldCheck, Loader2 } from 'lucide-react'
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+
+function GoogleLogo() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4.5 w-4.5 shrink-0" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </svg>
+  )
+}
+
+function loadGoogleScript() {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.oauth2) {
+      resolve()
+      return
+    }
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]')
+    if (existing) {
+      existing.addEventListener('load', resolve, { once: true })
+      existing.addEventListener('error', reject, { once: true })
+      return
+    }
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.onload = resolve
+    script.onerror = reject
+    document.head.appendChild(script)
+  })
+}
+
+function getInitials(fullName) {
+  return fullName
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+}
 
 export default function AuthModal({
   isOpen,
@@ -15,11 +72,17 @@ export default function AuthModal({
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [showGoogleFallback, setShowGoogleFallback] = useState(false)
+  const [googleName, setGoogleName] = useState('')
+  const [googleEmail, setGoogleEmail] = useState('')
 
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode)
       setError('')
+      setGoogleLoading(false)
+      setShowGoogleFallback(false)
     }
   }, [isOpen, initialMode])
 
@@ -31,6 +94,96 @@ export default function AuthModal({
     setPhone('')
     setPassword('')
     setError('')
+    setGoogleName('')
+    setGoogleEmail('')
+    setShowGoogleFallback(false)
+  }
+
+  const finishGoogleAuth = ({ fullName, userEmail, picture = null }) => {
+    const cleanEmail = userEmail.trim().toLowerCase()
+    const existing = users.find((u) => u.email.toLowerCase() === cleanEmail)
+    if (existing) {
+      resetFields()
+      onAuthSuccess(existing, false)
+      return
+    }
+    const safeName = fullName.trim() || cleanEmail.split('@')[0]
+    const newUser = {
+      id: `u-google-${Date.now()}`,
+      name: safeName,
+      email: cleanEmail,
+      phone: '',
+      password: '',
+      initials: getInitials(safeName),
+      avatarUrl: picture,
+      authProvider: 'google',
+      verified: true,
+      rating: 5.0,
+    }
+    resetFields()
+    onAuthSuccess(newUser, true)
+  }
+
+  const handleContinueWithGoogle = async () => {
+    setError('')
+    if (!GOOGLE_CLIENT_ID) {
+      setShowGoogleFallback((prev) => !prev)
+      return
+    }
+    setGoogleLoading(true)
+    try {
+      await loadGoogleScript()
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: 'openid email profile',
+        callback: async (tokenResponse) => {
+          if (tokenResponse?.error) {
+            setGoogleLoading(false)
+            setError('Google sign-up was cancelled. Please try again.')
+            return
+          }
+          try {
+            const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+            })
+            if (!res.ok) throw new Error('Failed to fetch Google profile')
+            const profile = await res.json()
+            finishGoogleAuth({
+              fullName: profile.name || '',
+              userEmail: profile.email || '',
+              picture: profile.picture || null,
+            })
+          } catch {
+            setError('Unable to read your Google profile. Please try again.')
+          } finally {
+            setGoogleLoading(false)
+          }
+        },
+        error_callback: () => {
+          setGoogleLoading(false)
+          setError('Google popup could not be opened. Check popup blockers and try again.')
+        },
+      })
+      client.requestAccessToken()
+    } catch {
+      setGoogleLoading(false)
+      setError('Could not load Google Sign-In. Please check your connection.')
+    }
+  }
+
+  const handleGoogleFallbackSubmit = (e) => {
+    e.preventDefault()
+    setError('')
+    const cleanEmail = googleEmail.trim().toLowerCase()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Please enter a valid Google email address.')
+      return
+    }
+    if (googleName.trim().length < 2) {
+      setError('Please enter your name.')
+      return
+    }
+    finishGoogleAuth({ fullName: googleName, userEmail: cleanEmail })
   }
 
   const handleSubmit = (e) => {
@@ -152,6 +305,7 @@ export default function AuthModal({
               onClick={() => {
                 setMode('login')
                 setError('')
+                setShowGoogleFallback(false)
               }}
               className={`rounded-full py-2 text-xs font-semibold transition cursor-pointer ${
                 mode === 'login' ? 'bg-white text-[#171614] shadow-sm' : 'text-[#6C665E]'
@@ -164,6 +318,7 @@ export default function AuthModal({
               onClick={() => {
                 setMode('register')
                 setError('')
+                setShowGoogleFallback(false)
               }}
               className={`rounded-full py-2 text-xs font-semibold transition cursor-pointer ${
                 mode === 'register' ? 'bg-white text-[#171614] shadow-sm' : 'text-[#6C665E]'
@@ -172,6 +327,64 @@ export default function AuthModal({
               Register
             </button>
           </div>
+
+          {/* Continue with Google (Registration) */}
+          {mode === 'register' && (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={handleContinueWithGoogle}
+                disabled={googleLoading}
+                className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-[#D8D1C4] bg-white text-sm font-medium text-[#171614] transition hover:border-[#171614]/40 hover:bg-[#FAF8F5] disabled:opacity-60 cursor-pointer"
+              >
+                {googleLoading ? (
+                  <Loader2 className="h-4.5 w-4.5 animate-spin text-[#22443A]" />
+                ) : (
+                  <GoogleLogo />
+                )}
+                <span>{googleLoading ? 'Connecting to Google…' : 'Continue with Google'}</span>
+              </button>
+
+              {showGoogleFallback && !GOOGLE_CLIENT_ID && (
+                <form
+                  onSubmit={handleGoogleFallbackSubmit}
+                  className="mt-3 space-y-2.5 rounded-2xl border border-[#DFD8CB] bg-white p-3.5"
+                >
+                  <p className="text-[11px] leading-relaxed text-[#6C665E]">
+                    Preview Google registration (add <code className="font-mono text-[#22443A]">VITE_GOOGLE_CLIENT_ID</code> in <code className="font-mono text-[#22443A]">frontend/.env</code> for live OAuth popup).
+                  </p>
+                  <input
+                    type="text"
+                    value={googleName}
+                    onChange={(e) => setGoogleName(e.target.value)}
+                    placeholder="Google Full Name"
+                    required
+                    className="h-9 w-full rounded-lg border border-[#DDD6C9] bg-[#FAF8F5] px-3 text-xs text-[#171614] focus:border-[#22443A] focus:outline-none"
+                  />
+                  <input
+                    type="email"
+                    value={googleEmail}
+                    onChange={(e) => setGoogleEmail(e.target.value)}
+                    placeholder="you@gmail.com"
+                    required
+                    className="h-9 w-full rounded-lg border border-[#DDD6C9] bg-[#FAF8F5] px-3 text-xs text-[#171614] focus:border-[#22443A] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="flex h-9 w-full items-center justify-center rounded-full bg-[#22443A] text-xs font-medium text-[#FAF8F5] transition hover:bg-[#18322B] cursor-pointer"
+                  >
+                    Continue as Google User
+                  </button>
+                </form>
+              )}
+
+              <div className="mt-4 flex items-center gap-3 text-[11px] text-[#8C857B]">
+                <span className="h-px flex-1 bg-[#E6E1D8]" />
+                <span>or register with email</span>
+                <span className="h-px flex-1 bg-[#E6E1D8]" />
+              </div>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
             {mode === 'register' && (
