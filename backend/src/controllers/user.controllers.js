@@ -10,7 +10,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 //1. Get logged-in user's profile
 //2. Update logged-in user's profile details
 //3. Update logged-in user's profile image
-//4. Delete logged-in user's account
+//4. Delete listing items of logged-in user
 //5. Get a user's public profile and available listings
 
 
