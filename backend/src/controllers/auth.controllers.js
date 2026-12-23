@@ -124,11 +124,90 @@ const loginUser = asyncHandler(async(req, res)=>{
                 "User logged out Successfully")
         )
 
-})
+    })
+
+    const refreshAccessToken = asyncHandler(async(req,res) =>{
+        const incomingRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken
+
+        if(!incomingRefreshToken){
+            throw new ApiError(401, "Unauthorized request")
+        }
+
+        try {
+            const decodedToken = jwt.verify(
+                incomingRefreshToken,
+                process.env.REFRESH_TOKEN_SECRET
+            )
+
+            const user = await user.findById(decodedToken?._id)
+
+            if(!user){
+                throw new ApiError(401, "Invalid Access Token")
+            }
+
+            if(incomingRefreshToken !== user?.refreshToken){
+                throw new ApiError(401, "Invalid Access Token")
+            }
+
+            const {accessToken, refreshToken: newRefreshToken} = await generateAccessAndRefreshToken(user._id)
+
+            return res
+            .status(200)
+            .cookie("accessToken", accessToken, cookieOptions)
+            .cookie("refreshToken", newRefreshToken, cookieOptions)
+            .json(
+            new ApiResponse(
+                200,
+                {accessToken, refreshToken: newRefreshToken},
+                "Access Token Refreshed Successfully"
+            )
+        )
+
+       
+    } catch (error) {
+        throw new ApiError(
+            401,
+            error?.message || "Invalid refresh token")
+    }
+    })
+
+    const ChangeCurrentPassword = asyncHandler(async(req, res)=>{
+        const {oldPassword, newPassword} = req.body
+
+        const user = await user.findById(req.user?._id)
+
+        const isPasswordCorrect = await user.isPasswordCorrect(oldPassword)
+
+        if(!isPasswordCorrect){
+            throw new ApiError(400, "Invalid old password")
+        }
+
+        user.password = newPassword
+        await user.save({ValiditionBeforeSave: false})
+
+
+        return res
+        .status(200)
+        .json(new ApiResponse(200,{},"Password changed successfully"))
+    })
+
+    const getCurrentUser = asyncHandler(async(req, res) =>{
+        return res
+        .status(200)
+        .json(new ApiResponse(
+        200,
+        req.user,
+        "Current user fetched successfully"
+        ))
+    })
+
 
 
 export {
     registerUser,
     loginUser,
     logoutUser,
+    refreshAccessToken,
+    ChangeCurrentPassword,
+    getCurrentUser
 }
