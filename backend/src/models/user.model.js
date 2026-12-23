@@ -31,3 +31,34 @@ const userSchema = new Schema(
     {timestamps:true})
 
     export const User = mongoose.model("User", userSchema); // User -->> users
+
+    
+
+    userSchema.methods.generateAccessToken = function(){ // Access token ----->>>Used for normal authenticated requests.(short-lived permission)
+    return jwt.sign(
+        {
+            _id: this._id,
+            email: this.email,
+            username: this.username,
+            fullName: this.fullName
+        },
+        process.env.ACCESS_TOKEN_SECRET,
+        {
+            expiresIn: process.env.ACCESS_TOKEN_EXPIRY
+        }
+    )
+}
+
+userSchema.methods.generateRefreshToken = function(){ // Refresh token ----->>>Used to obtain a new access token after the access token expires.(long-lived permission)
+    return jwt.sign(
+        {
+            _id: this._id,
+        },
+        process.env.REFRESH_TOKEN_SECRET,
+        {
+            expiresIn: process.env.REFRESH_TOKEN_EXPIRY
+        }
+    )
+}
+
+ 
