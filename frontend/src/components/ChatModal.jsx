@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, MapPin, Send, CheckCircle2, MessageCircle } from 'lucide-react'
+import { X, MapPin, Send, CheckCircle2, MessageCircle, Loader2, Trash2 } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDistance, formatPrice } from '../utils/geo'
 
@@ -21,32 +21,56 @@ const QUICK_REPLIES = {
   ],
 }
 
+function getInitials(name) {
+  if (!name || typeof name !== 'string') return 'EW'
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .slice(0, 2)
+      .join('')
+      .toUpperCase() || 'EW'
+  )
+}
+
 export default function ChatModal({
   item,
   distanceKm,
   user,
-  messages,
+  otherParticipant = null,
+  messages = [],
+  isLoading = false,
+  isSending = false,
   onClose,
   onSendMessage,
+  onDeleteMessage,
 }) {
   const [text, setText] = useState('')
-  const [senderRole, setSenderRole] = useState('buyer') // 'buyer' | 'seller'
   const bottomRef = useRef(null)
 
   useEffect(() => {
-    setSenderRole('buyer')
     setText('')
-  }, [item?.id])
+  }, [item?.id, otherParticipant?._id, otherParticipant?.id])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages.length, item?.id])
 
-  if (!item) return null
+  if (!item || !user) return null
 
-  const sellerName = item.seller?.name || 'Seller'
-  const sellerFirst = sellerName.split(' ')[0]
-  const buyerFirst = user.name.split(' ')[0]
+  const partnerName =
+    otherParticipant?.fullname ||
+    otherParticipant?.fullName ||
+    otherParticipant?.name ||
+    item.seller?.name ||
+    'Seller'
+  const partnerAvatar = otherParticipant?.avatar || otherParticipant?.avatarUrl || item.seller?.avatarUrl || ''
+  const partnerInitials = getInitials(partnerName)
+  const partnerVerified = Boolean(otherParticipant?.isEmailVerified ?? item.seller?.verified)
+
+  const buyerFirst = (user.name || 'You').split(' ')[0]
   const intentKey = item.intent || 'sell'
   const itemIntents = item.intents?.length ? item.intents : [intentKey]
   const intentText = itemIntents
@@ -54,28 +78,20 @@ export default function ChatModal({
     .join(' · ')
   const quickReplies = QUICK_REPLIES[intentKey] || QUICK_REPLIES.sell
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const trimmed = text.trim()
-    if (!trimmed) return
-    onSendMessage({
-      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      senderRole,
-      senderName: senderRole === 'buyer' ? user.name : sellerName,
-      text: trimmed,
-      createdAt: new Date().toISOString(),
-    })
-    setText('')
+    if (!trimmed || isSending) return
+
+    const sent = await onSendMessage(trimmed)
+    if (sent !== false) {
+      setText('')
+    }
   }
 
-  const handleQuickReply = (reply) => {
-    onSendMessage({
-      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      senderRole,
-      senderName: senderRole === 'buyer' ? user.name : sellerName,
-      text: reply,
-      createdAt: new Date().toISOString(),
-    })
+  const handleQuickReply = async (reply) => {
+    if (isSending) return
+    await onSendMessage(reply)
   }
 
   const formatTime = (iso) => {
@@ -94,29 +110,37 @@ export default function ChatModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Chat with ${sellerName}`}
+        aria-label={`Chat with ${partnerName}`}
         onClick={(e) => e.stopPropagation()}
         className="animate-modal-in relative flex h-[88vh] max-h-[680px] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-[#E6E1D8] bg-[#FAF8F5] shadow-2xl sm:rounded-[28px]"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[#E6E1D8] bg-white px-4 py-3.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#22443A] text-xs font-semibold text-white">
-              {item.seller?.initials || 'EW'}
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#22443A] text-xs font-semibold text-white">
+              {partnerAvatar ? (
+                <img src={partnerAvatar} alt={partnerName} className="h-full w-full object-cover" />
+              ) : (
+                partnerInitials
+              )}
             </span>
             <div className="min-w-0">
               <p className="flex items-center gap-1 truncate text-sm font-semibold text-[#171614]">
-                {sellerName}
-                {item.seller?.verified && (
+                {partnerName}
+                {partnerVerified && (
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#22443A]" />
                 )}
               </p>
               <p className="flex items-center gap-1 truncate text-xs text-[#6C665E]">
                 <MessageCircle className="h-3 w-3 text-[#22443A]" />
                 <span>{intentText}</span>
-                <span>·</span>
-                <MapPin className="h-3 w-3" />
-                <span>{formatDistance(distanceKm)}</span>
+                {distanceKm != null && (
+                  <>
+                    <span>·</span>
+                    <MapPin className="h-3 w-3" />
+                    <span>{formatDistance(distanceKm)}</span>
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -142,7 +166,8 @@ export default function ChatModal({
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-[#171614]">{item.title}</p>
             <p className="truncate text-[11px] text-[#6C665E]">
-              {item.company} · {item.location.area}
+              {item.company}
+              {item.location?.area ? ` · ${item.location.area}` : ''}
             </p>
           </div>
           <span className="shrink-0 text-sm font-semibold text-[#22443A]">
@@ -152,88 +177,102 @@ export default function ChatModal({
 
         {/* Messages area */}
         <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5">
-          {messages.map((msg) => {
-            const isBuyer = msg.senderRole === 'buyer'
-            return (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${isBuyer ? 'items-end' : 'items-start'}`}
-              >
-                <span className="mb-1 px-1 text-[10px] font-medium text-[#7D766D]">
-                  {isBuyer ? `${buyerFirst} (You)` : sellerFirst} · {formatTime(msg.createdAt)}
-                </span>
+          {isLoading && messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-[#6C665E]">
+              <Loader2 className="h-5 w-5 animate-spin text-[#22443A]" />
+              <span>Loading conversation…</span>
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center px-4">
+              <MessageCircle className="h-8 w-8 text-[#B8B0A3]" />
+              <p className="mt-2 text-sm font-medium text-[#171614]">No messages yet</p>
+              <p className="mt-1 text-xs text-[#6C665E]">
+                Start the conversation with {partnerName} about this listing.
+              </p>
+            </div>
+          ) : (
+            messages.map((msg) => {
+              const messageId = msg._id || msg.id
+              const senderId = msg.sender?._id || msg.sender?.id || msg.sender
+              const isMine = String(senderId) === String(user.id)
+              const senderLabel = isMine
+                ? `${buyerFirst} (You)`
+                : msg.sender?.fullname || msg.sender?.fullName || msg.sender?.name || partnerName
+
+              return (
                 <div
-                  className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-xs ${
-                    isBuyer
-                      ? 'rounded-br-md bg-[#22443A] text-[#FAF8F5]'
-                      : 'rounded-bl-md border border-[#E6E1D8] bg-white text-[#171614]'
-                  }`}
+                  key={messageId}
+                  className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
-                  {msg.text}
+                  <span className="mb-1 px-1 text-[10px] font-medium text-[#7D766D]">
+                    {senderLabel} · {formatTime(msg.createdAt)}
+                  </span>
+                  <div className={`flex max-w-[85%] items-center gap-1.5 ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
+                    <div
+                      className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-xs ${
+                        isMine
+                          ? 'rounded-br-md bg-[#22443A] text-[#FAF8F5]'
+                          : 'rounded-bl-md border border-[#E6E1D8] bg-white text-[#171614]'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                    {isMine && onDeleteMessage && msg._id && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteMessage(String(msg._id))}
+                        aria-label="Delete message"
+                        title="Delete message"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#8C857B] opacity-0 transition hover:bg-[#FBF3F3] hover:text-[#8C3B3B] group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })
+          )}
           <div ref={bottomRef} />
         </div>
 
         {/* Quick replies */}
-        {senderRole === 'buyer' && (
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar border-t border-[#EFEBE4] bg-[#FAF8F5] px-4 py-2 sm:px-5">
-            {quickReplies.map((reply) => (
-              <button
-                key={reply}
-                type="button"
-                onClick={() => handleQuickReply(reply)}
-                className="shrink-0 rounded-full border border-[#DFD8CB] bg-white px-3 py-1 text-[11px] font-medium text-[#4F4A43] transition hover:border-[#22443A] hover:text-[#22443A] cursor-pointer"
-              >
-                {reply}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar border-t border-[#EFEBE4] bg-[#FAF8F5] px-4 py-2 sm:px-5">
+          {quickReplies.map((reply) => (
+            <button
+              key={reply}
+              type="button"
+              disabled={isSending || isLoading}
+              onClick={() => handleQuickReply(reply)}
+              className="shrink-0 rounded-full border border-[#DFD8CB] bg-white px-3 py-1 text-[11px] font-medium text-[#4F4A43] transition hover:border-[#22443A] hover:text-[#22443A] disabled:opacity-50 cursor-pointer"
+            >
+              {reply}
+            </button>
+          ))}
+        </div>
 
         {/* Composer */}
         <div className="border-t border-[#E6E1D8] bg-white px-4 pb-4 pt-2.5 sm:px-5">
-          <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-[#6C665E]">
-            <span>Send message as:</span>
-            <div className="inline-flex rounded-full border border-[#E6E1D8] bg-[#F4F1EB] p-0.5">
-              <button
-                type="button"
-                onClick={() => setSenderRole('buyer')}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
-                  senderRole === 'buyer' ? 'bg-[#22443A] text-white' : 'text-[#5C564E]'
-                }`}
-              >
-                {buyerFirst} (You)
-              </button>
-              <button
-                type="button"
-                onClick={() => setSenderRole('seller')}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
-                  senderRole === 'seller' ? 'bg-[#171614] text-white' : 'text-[#5C564E]'
-                }`}
-              >
-                {sellerFirst} (Seller)
-              </button>
-            </div>
-          </div>
-
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
             <input
               type="text"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={`Message as ${senderRole === 'buyer' ? buyerFirst : sellerFirst}…`}
-              className="h-11 flex-1 rounded-full border border-[#DDD6C9] bg-[#FAF8F5] px-4 text-sm text-[#171614] placeholder:text-[#9C958B] focus:border-[#22443A] focus:outline-none"
+              disabled={isSending}
+              placeholder="Type your message..."
+              className="h-11 flex-1 rounded-full border border-[#DDD6C9] bg-[#FAF8F5] px-4 text-sm text-[#171614] placeholder:text-[#9C958B] focus:border-[#22443A] focus:outline-none disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={!text.trim()}
+              disabled={!text.trim() || isSending || isLoading}
               aria-label="Send message"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#22443A] text-white transition hover:bg-[#18322B] disabled:opacity-40 cursor-pointer"
             >
-              <Send className="h-4 w-4" />
+              {isSending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
             </button>
           </form>
         </div>

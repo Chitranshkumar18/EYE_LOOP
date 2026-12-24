@@ -579,12 +579,17 @@ export default function UserProfileView({
                       {entry.item.title}
                     </h3>
                     <p className="text-xs text-[#6C665E]">
-                      {entry.item.company} · Seller: {entry.item.seller?.name} ·{' '}
-                      {entry.item.location?.area}
+                      {entry.item.company} ·{' '}
+                      {entry.otherParticipant?.fullname || entry.otherParticipant?.name
+                        ? `With: ${entry.otherParticipant.fullname || entry.otherParticipant.name}`
+                        : `Seller: ${entry.item.seller?.name}`}{' '}
+                      · {entry.item.location?.area}
                     </p>
                     {entry.lastMessage?.text && (
                       <p className="mt-2 line-clamp-1 rounded-lg bg-[#FAF8F5] px-3 py-1.5 text-xs text-[#4F4A43]">
-                        <strong className="font-medium">{entry.lastMessage.senderName}:</strong>{' '}
+                        {entry.lastMessage.senderName && (
+                          <strong className="font-medium">{entry.lastMessage.senderName}: </strong>
+                        )}
                         {entry.lastMessage.text}
                       </p>
                     )}
@@ -595,11 +600,11 @@ export default function UserProfileView({
                     </span>
                     <button
                       type="button"
-                      onClick={() => onOpenChat(entry.item)}
+                      onClick={() => onOpenChat(entry)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#22443A] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#18322B] cursor-pointer"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
-                      Open Chat ({entry.count})
+                      {entry.unreadCount > 0 ? `Open Chat (${entry.unreadCount} new)` : 'Open Chat'}
                     </button>
                   </div>
                 </div>

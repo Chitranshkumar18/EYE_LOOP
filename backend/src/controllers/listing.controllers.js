@@ -71,20 +71,24 @@ const getUserId = (req) => {
 
 // Prepare and validate listing data
 const prepareListingData = async (body, isUpdate = false) => {
-  const {
-    title,
-    company,
-    description,
-    category,
-    condition,
-    price,
-    intent,
-    intents,
-    imageUrl,
-    images,
-    prescription,
-    location,
-  } = body;
+const {
+  title,
+  company,
+  description,
+  category,
+  condition,
+  price,
+  intent,
+  intents,
+  imageUrl,
+  images,
+  prescription,
+  location,
+  frameStyle,
+  saleType,
+} = body;
+
+  
 
   const data = {};
 
@@ -98,6 +102,14 @@ const prepareListingData = async (body, isUpdate = false) => {
   if (company !== undefined) {
     data.company = company.trim();
   }
+
+  if (frameStyle !== undefined) {
+  data.frameStyle = frameStyle;
+}
+
+if (saleType !== undefined && category !== "fashion") {
+  data.saleType = saleType;
+}
 
   if (!isUpdate || description !== undefined) {
     if (!description?.trim()) {
@@ -195,7 +207,7 @@ if (intents !== undefined || intent !== undefined) {
     throw new ApiError(400, "Live location is required");
   }
 
-  const finalCategory = data.category;
+const finalCategory = data.category || existingCategory;
 
   if (prescription !== undefined) {
     if (finalCategory === "fashion") {
@@ -250,7 +262,7 @@ const createListing = asyncHandler(async (req, res) => {
 
   const createdListing = await Listing.findById(listing._id).populate(
     "seller",
-    "FullName Email"
+   "fullname email avatar phone"
   );
 
   return res.status(201).json(
@@ -410,7 +422,11 @@ const updateListing = asyncHandler(async (req, res) => {
     throw new ApiError(403, "You are not allowed to update this listing");
   }
 
-  const updateData = await prepareListingData(req.body, true);
+  const updateData = await prepareListingData(
+  req.body,
+  true,
+  listing.category
+);
 
   const updatedListing = await Listing.findByIdAndUpdate(
     id,
@@ -453,7 +469,7 @@ const getMyListings = asyncHandler(async (req, res) => {
   const userId = getUserId(req);
 
   const listings = await Listing.find({ seller: userId })
-    .populate("seller", "FullName Email")
+    .populate("seller", "fullname email avatar phone")
     .sort({ createdAt: -1 });
 
   return res.status(200).json(

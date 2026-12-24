@@ -70,7 +70,7 @@ const sendMessage = asyncHandler(async (req, res) => {
 
   const createdMessage = await Message.findById(message._id).populate(
     "sender",
-    "FullName Email profileImage"
+     "fullname email avatar"
   );
 
   return res
@@ -86,7 +86,7 @@ const getMessages = asyncHandler(async (req, res) => {
   const chat = await getAuthorizedChat(chatId, userId);
 
   const messages = await Message.find({ chat: chat._id })
-    .populate("sender", "FullName Email profileImage")
+    .populate("sender", "fullname email avatar")
     .sort({ createdAt: 1 });
 
   return res

@@ -36,6 +36,7 @@ export default function UploadModal({
   const [imageUrl, setImageUrl] = useState(null)
   const [rx, setRx] = useState(INITIAL_RX)
   const [error, setError] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
     if (!isOpen) return
@@ -170,8 +171,9 @@ export default function UploadModal({
     reader.readAsDataURL(file)
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (isSaving) return
     setError('')
 
     if (!liveLocation) {
@@ -248,18 +250,24 @@ export default function UploadModal({
       createdAt: editingListing ? editingListing.createdAt : new Date().toISOString(),
     }
 
-    onSubmit(newListing)
+    setIsSaving(true)
+    try {
+      const result = await onSubmit(newListing)
+      if (result === false) return
 
-    // Reset form for next listing
-    setCompany('')
-    setTitle('')
-    setPrice('')
-    setDescription('')
-    setImageUrl(null)
-    setRx(INITIAL_RX)
-    setIntents(['sell'])
-    setSaleType('with-frame')
-    setLiveLocation(null)
+      // Reset form for next listing only after successful save
+      setCompany('')
+      setTitle('')
+      setPrice('')
+      setDescription('')
+      setImageUrl(null)
+      setRx(INITIAL_RX)
+      setIntents(['sell'])
+      setSaleType('with-frame')
+      setLiveLocation(null)
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -717,12 +725,21 @@ export default function UploadModal({
 
             <button
               type="submit"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#22443A] text-sm font-medium text-[#FAF8F5] shadow-sm transition hover:bg-[#18322B] cursor-pointer"
+              disabled={isSaving}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#22443A] text-sm font-medium text-[#FAF8F5] shadow-sm transition hover:bg-[#18322B] disabled:opacity-60 cursor-pointer"
             >
-              <Check className="h-4 w-4" />
-              {editingListing
-                ? 'Save Changes'
-                : `Publish ${isRx ? 'Prescription' : 'Fashion'} Listing`}
+              {isSaving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              {isSaving
+                ? editingListing
+                  ? 'Saving Changes…'
+                  : 'Publishing…'
+                : editingListing
+                  ? 'Save Changes'
+                  : `Publish ${isRx ? 'Prescription' : 'Fashion'} Listing`}
             </button>
           </div>
 

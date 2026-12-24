@@ -27,11 +27,16 @@ const getUserId = (req) => {
 
 const populateChat = (query) =>
   query
-    .populate("participants", "fullname email avatar")
-    .populate(
-      "listing",
-      "title company images price intent status location seller"
-    );
+    .populate("participants", "fullname email avatar phone")
+    .populate({
+      path: "listing",
+      select:
+        "title company images frameStyle price intent intents category status location seller",
+      populate: {
+        path: "seller",
+        select: "fullname email avatar phone",
+      },
+    });
 
 // 1. Create a new chat between buyer and seller, or return existing chat
 const createOrGetChat = asyncHandler(async (req, res) => {
