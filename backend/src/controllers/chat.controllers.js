@@ -7,6 +7,13 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
+
+// 1. Create a new chat between buyer and seller, or return existing chat
+// 2. Get all conversations for the logged-in user
+// 3. Get details of a specific chat by ID
+
+
+
 // Get authenticated user's ID
 const getUserId = (req) => {
   const userId = req.user?._id || req.user?.id;
@@ -42,7 +49,7 @@ const createOrGetChat = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Listing not found");
   }
 
-  const isSeller = String(listing.seller) === String(userId);
+  const isSeller = String(listing.seller) === String(userId); //Checks whether the logged-in user is the seller.
   let otherUserId = listing.seller;
 
   if (isSeller) {
@@ -130,7 +137,7 @@ const getMyChats = asyncHandler(async (req, res) => {
     Chat.find({
       participants: userId,
       isActive: true,
-    }).sort({ lastMessageAt: -1, updatedAt: -1 })
+    }).sort({ lastMessageAt: -1, updatedAt: -1 })//These are used for sorting chat documents in descending order (newest first) in MongoDB.
   );
 
   const chatIds = chats.map((chat) => chat._id);
