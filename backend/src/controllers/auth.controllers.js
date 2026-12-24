@@ -7,7 +7,7 @@ import { ApiResponse} from "../utils/ApiResponse.js"
 
 const generateAccessAndRefreshToken = async(userId)=>{
     try {
-        const user = await user.findById(userId)
+        const user = await User.findById(userId)
         const accessToken = user.generateAccessToken()
         const refreshToken = user.generateRefreshToken()
 
@@ -104,8 +104,8 @@ const googleAuth = asyncHandler(async (req, res) => {
       throw new ApiError(403, "Your account has been deactivated");
     }
 
-    user.FullName = fullName;
-    user.profileImage = payload.picture || user.profileImage;
+    user.fullname = fullName;
+    user.avatar = payload.picture || user.avatar;
     user.isEmailVerified = true;
     user.lastLoginAt = new Date();
 
@@ -115,10 +115,10 @@ const googleAuth = asyncHandler(async (req, res) => {
   // 7. Create new Google user
   else {
     user = await User.create({
-      FullName: fullName,
-      Email: email,
+      fullname: fullName,
+      email: email,
       googleId,
-      profileImage: payload.picture || "",
+      avatar: payload.picture || "",
       isEmailVerified: true,
       isActive: true,
       lastLoginAt: new Date(),
@@ -153,7 +153,7 @@ const googleAuth = asyncHandler(async (req, res) => {
 
   // 10. Return authenticated user
   const loggedInUser = await User.findById(user._id).select(
-    "-Password -refreshToken"
+    "-password -refreshToken"
   );
 
   return res
@@ -183,7 +183,7 @@ const registerUser = asyncHandler(async (req, res)=>{
         throw new ApiError(400, "All fields are required")
     }
 
-    const existUser = await user.findOne({// check if user already exists
+    const existUser = await User.findOne({// check if user already exists
          $or: [{ fullname }, { email }]
     });
 
@@ -191,14 +191,14 @@ const registerUser = asyncHandler(async (req, res)=>{
         throw new ApiError(400, "User already exists");
     }
 
-    const user = await user.create({
+    const user = await User.create({
         fullname,
         email, 
         password,
         phone
     })
 
-    const createdUser = await user.findById(user._id).select(
+    const createdUser = await User.findById(user._id).select(
         "-password -refreshToken"
     )
 
@@ -221,7 +221,7 @@ const loginUser = asyncHandler(async(req, res)=>{
         throw new ApiError(400, "All fields are required")
     }
 
-    const user = await user.findOne({
+    const user = await User.findOne({
          $or: [{email}, {email}]
     })
 
@@ -245,7 +245,7 @@ const loginUser = asyncHandler(async(req, res)=>{
         new ApiResponse(
             200,
             {
-                user: loggedInUser,
+                user: loginUser,
                 accessToken,
                 refreshToken
             },
@@ -293,7 +293,7 @@ const loginUser = asyncHandler(async(req, res)=>{
                 process.env.REFRESH_TOKEN_SECRET
             )
 
-            const user = await user.findById(decodedToken?._id)
+            const user = await User.findById(decodedToken?._id)
 
             if(!user){
                 throw new ApiError(401, "Invalid Access Token")
@@ -328,7 +328,7 @@ const loginUser = asyncHandler(async(req, res)=>{
     const ChangeCurrentPassword = asyncHandler(async(req, res)=>{
         const {oldPassword, newPassword} = req.body
 
-        const user = await user.findById(req.user?._id)
+        const user = await User.findById(req.user?._id)
 
         const isPasswordCorrect = await user.isPasswordCorrect(oldPassword)
 

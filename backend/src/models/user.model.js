@@ -1,6 +1,6 @@
 
 import mongoose, { Schema } from "mongoose";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
 const userSchema = new Schema(
@@ -36,14 +36,14 @@ const userSchema = new Schema(
       default: null,
     },
 
-    FullName: {
+    fullname: {
       type: String,
       required: true,
       trim: true,
       index: true,
     },
 
-    Email: {
+    email: {
       type: String,
       required: true,
       unique: true,
