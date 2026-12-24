@@ -75,7 +75,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true)
 
   // Local preferences / unrelated persisted state
-  const [savedIds, setSavedIds] = useState(() => loadJson(STORAGE_KEYS.saved, []))
+  const [savedIds, setSavedIds] = useState([])
   const [orders] = useState(() => loadJson(STORAGE_KEYS.orders, []))
   const [theme, setTheme] = useState(() => {
     try {
@@ -297,10 +297,22 @@ export default function App() {
     return () => window.clearInterval(interval)
   }, [activeChatId, user?.id, fetchMyChats])
 
-  // Persist unrelated local preferences
+  // Load saved items scoped strictly to the logged-in user
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedIds))
-  }, [savedIds])
+    try {
+      localStorage.removeItem(STORAGE_KEYS.saved)
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!user?.id) {
+      setSavedIds([])
+      return
+    }
+
+    const userSaved = loadJson(`${STORAGE_KEYS.saved}_${user.id}`, [])
+    setSavedIds(Array.isArray(userSaved) ? userSaved : [])
+  }, [user?.id])
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders))
@@ -741,11 +753,13 @@ export default function App() {
 
     handleCloseChat()
     setUser(null)
+    setSavedIds([])
     setChats([])
     setMyListings([])
     setPendingAction(null)
     setUploadOpen(false)
     setEditingListing(null)
+    setActivityDrawer((prev) => ({ ...prev, open: false }))
     setProfileView({ open: false, tab: 'listings' })
     showToast('You have signed out.', 'info')
   }
@@ -797,13 +811,28 @@ export default function App() {
   }
 
   const handleToggleSave = (id) => {
+    if (!user?.id) {
+      setAuthModal({
+        open: true,
+        mode: 'login',
+        reason: 'Sign in to save frames to your account.',
+      })
+      return
+    }
+
     setSavedIds((prev) => {
       const exists = prev.includes(id)
+      const next = exists ? prev.filter((x) => x !== id) : [...prev, id]
+      try {
+        localStorage.setItem(`${STORAGE_KEYS.saved}_${user.id}`, JSON.stringify(next))
+      } catch {
+        // Ignore storage errors
+      }
       showToast(
         exists ? 'Removed from saved frames.' : 'Saved to your shortlist.',
         exists ? 'info' : 'success'
       )
-      return exists ? prev.filter((x) => x !== id) : [...prev, id]
+      return next
     })
   }
 
@@ -885,7 +914,17 @@ export default function App() {
       await deleteListingApi(id)
       setListings((prev) => prev.filter((item) => item.id !== id))
       setMyListings((prev) => prev.filter((item) => item.id !== id))
-      setSavedIds((prev) => prev.filter((itemId) => itemId !== id))
+      setSavedIds((prev) => {
+        const next = prev.filter((itemId) => itemId !== id)
+        if (user?.id) {
+          try {
+            localStorage.setItem(`${STORAGE_KEYS.saved}_${user.id}`, JSON.stringify(next))
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return next
+      })
       if (selectedListingId === id) {
         setSelectedListingId(null)
         setSelectedListingDetail(null)
