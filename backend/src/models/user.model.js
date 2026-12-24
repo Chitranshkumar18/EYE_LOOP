@@ -68,6 +68,14 @@ const userSchema = new Schema(
         "Phone number must be exactly 10 digits",
       ],
     },
+    
+    savedListings: [
+    {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Listing"
+    }
+     ],
+     
   },
   {
     timestamps: true,
