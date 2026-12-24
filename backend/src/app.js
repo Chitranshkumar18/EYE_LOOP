@@ -8,9 +8,21 @@ dotenv.config();
 
 const app = express();
 
+const allowedOrigins = [
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "https://eye-loop.vercel.app",
+];
+
 app.use(cors({
-  origin: ["http://localhost:5173", "https://eye-loop.vercel.app"],
-  credentials: true
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true,
 }));
 
 app.use(express.json());

@@ -1,361 +1,331 @@
-import { asyncHandler } from "../utils/asyncHandler.js"
+
+import { asyncHandler } from "../utils/asyncHandler.js";
 import { OAuth2Client } from "google-auth-library";
 import jwt from "jsonwebtoken";
 import { User } from "../models/user.model.js";
-import { ApiError} from "../utils/ApiError.js"
-import { ApiResponse} from "../utils/ApiResponse.js"
+import { ApiError } from "../utils/ApiError.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
 
-const generateAccessAndRefreshToken = async(userId)=>{
-    try {
-        const user = await User.findById(userId)
-        const accessToken = user.generateAccessToken()
-        const refreshToken = user.generateRefreshToken()
+const googleClient = new OAuth2Client();
 
-        user.refreshToken = refreshToken
-        await user.save();
-
-
-        return {accessToken, refreshToken};
-        
-    } catch (error) {
-        throw new ApiError(500, "Something went wrong while genrating refresh and access token")
-    }
-}
-
-
-const googleClient = new OAuth2Client(
-  process.env.GOOGLE_CLIENT_ID
-);
-
-const cookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
-};
-
-
-
-const googleAuth = asyncHandler(async (req, res) => {
-  const { credential } = req.body;
-
-  // 1. Validate Google credential
-  if (!credential || typeof credential !== "string") {
-    throw new ApiError(400, "Google credential is required");
-  }
-
-  if (!process.env.GOOGLE_CLIENT_ID) {
-    throw new ApiError(500, "Google Client ID is missing");
-  }
-
-  // 2. Verify Google ID token
-  let ticket;
-
-  try {
-    ticket = await googleClient.verifyIdToken({
-      idToken: credential,
-      audience: process.env.GOOGLE_CLIENT_ID,
-    });
-  } catch {
-    throw new ApiError(401, "Invalid or expired Google credential");
-  }
-
-  const payload = ticket.getPayload();
-
-  if (
-    !payload ||
-    !payload.sub ||
-    !payload.email ||
-    !payload.email_verified
-  ) {
-    throw new ApiError(401, "Google account verification failed");
-  }
-
-  // 3. Extract Google user details
-  const googleId = payload.sub;
-  const email = payload.email.toLowerCase().trim();
-  const fullName = payload.name?.trim();
-
-  if (!fullName) {
-    throw new ApiError(400, "Google account name is missing");
-  }
-
-  // 4. Find user using Google ID
-  let user = await User.findOne({ googleId });
-
-  // 5. If Google ID not found, search by email
-  if (!user) {
-    user = await User.findOne({ Email: email });
-
-    if (user) {
-      if (user.googleId && user.googleId !== googleId) {
-        throw new ApiError(
-          409,
-          "This email is linked to another Google account"
-        );
-      }
-
-      user.googleId = googleId;
-    }
-  }
-
-  // 6. Existing user login
-  if (user) {
-    if (!user.isActive) {
-      throw new ApiError(403, "Your account has been deactivated");
-    }
-
-    user.fullname = fullName;
-    user.avatar = payload.picture || user.avatar;
-    user.isEmailVerified = true;
-    user.lastLoginAt = new Date();
-
-    await user.save();
-  }
-
-  // 7. Create new Google user
-  else {
-    user = await User.create({
-      fullname: fullName,
-      email: email,
-      googleId,
-      avatar: payload.picture || "",
-      isEmailVerified: true,
-      isActive: true,
-      lastLoginAt: new Date(),
-    });
-  }
-
-  // 8. Generate access and refresh tokens
-  const accessToken = jwt.sign(
-    {
-      _id: user._id,
-      Email: user.Email,
-    },
-    process.env.ACCESS_TOKEN_SECRET,
-    {
-      expiresIn: process.env.ACCESS_TOKEN_EXPIRY,
-    }
-  );
-
-  const refreshToken = jwt.sign(
-    {
-      _id: user._id,
-    },
-    process.env.REFRESH_TOKEN_SECRET,
-    {
-      expiresIn: process.env.REFRESH_TOKEN_EXPIRY,
-    }
-  );
-
-  // 9. Save refresh token
-  user.refreshToken = refreshToken;
-  await user.save();
-
-  // 10. Return authenticated user
-  const loggedInUser = await User.findById(user._id).select(
-    "-password -refreshToken"
-  );
-
-  return res
-    .status(200)
-    .cookie("accessToken", accessToken, cookieOptions)
-    .cookie("refreshToken", refreshToken, cookieOptions)
-    .json(
-      new ApiResponse(
-        200,
-        {
-          user: loggedInUser,
-          accessToken,
-        },
-        "Google authentication successful"
-      )
-    );
+const cookieOptions = () => ({
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    path: "/",
 });
 
+const generateAccessAndRefreshToken = async (user) => {
+    const accessToken = user.generateAccessToken();
+    const refreshToken = user.generateRefreshToken();
 
+    user.refreshToken = refreshToken;
+    await user.save();
 
-const registerUser = asyncHandler(async (req, res)=>{
+    return { accessToken, refreshToken };
+};
 
-    const {fullname, email, password, phone} = req.body; // extract details from the frontend
-    console.log("email:-", email);
+const sendAuthResponse = (res, statusCode, user, tokens, message) => {
+    return res
+        .status(statusCode)
+        .cookie("accessToken", tokens.accessToken, cookieOptions())
+        .cookie("refreshToken", tokens.refreshToken, cookieOptions())
+        .json(
+            new ApiResponse(
+                statusCode,
+                {
+                    user,
+                    accessToken: tokens.accessToken,
+                },
+                message
+            )
+        );
+};
 
-    if ([fullname, email, password,phone].some((field) => field?.trim() === "")) { 
-        throw new ApiError(400, "All fields are required")
+// REGISTER
+const registerUser = asyncHandler(async (req, res) => {
+    const { fullname, email, password, phone } = req.body;
+
+    const cleanName = fullname?.trim();
+    const cleanEmail = email?.trim().toLowerCase();
+    const cleanPhone = phone?.trim();
+
+    if (!cleanName || !cleanEmail || !password) {
+        throw new ApiError(400, "Full name, email and password are required");
     }
 
-    const existUser = await User.findOne({// check if user already exists
-         $or: [{ fullname }, { email }]
-    });
+    if (password.length < 8) {
+        throw new ApiError(400, "Password must be at least 8 characters");
+    }
 
-    if(existUser){
-        throw new ApiError(400, "User already exists");
+    if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
+        throw new ApiError(400, "Phone number must be exactly 10 digits");
+    }
+
+    const existingUser = await User.findOne({ email: cleanEmail });
+
+    if (existingUser) {
+        throw new ApiError(409, "Email is already registered");
     }
 
     const user = await User.create({
-        fullname,
-        email, 
+        fullname: cleanName,
+        email: cleanEmail,
         password,
-        phone
-    })
+        phone: cleanPhone || null,
+    });
 
     const createdUser = await User.findById(user._id).select(
         "-password -refreshToken"
-    )
-
-    if (!createdUser) {
-        throw new ApiError(500, "Something went wrong while registering the user")
-    }
+    );
 
     return res.status(201).json(
         new ApiResponse(
-            200,
+            201,
             createdUser,
-            "User registered successfully")
+            "User registered successfully. Please login."
         )
-})
+    );
+});
 
-const loginUser = asyncHandler(async(req, res)=>{
-    const {email, password} = req.body;
+// LOGIN
+const loginUser = asyncHandler(async (req, res) => {
+    const { email, password } = req.body;
 
-    if ([email, password].some((field) => field?.trim() === "")) { 
-        throw new ApiError(400, "All fields are required")
+    const cleanEmail = email?.trim().toLowerCase();
+
+    if (!cleanEmail || !password) {
+        throw new ApiError(400, "Email and password are required");
     }
 
-    const user = await User.findOne({
-         $or: [{email}, {email}]
-    })
+    const user = await User.findOne({ email: cleanEmail });
 
-    if(!user){
-        throw new ApiError(404, "User does not exist")
+    if (!user) {
+        throw new ApiError(401, "Invalid email or password");
     }
 
-    const isPasswordValid = await user.isPasswordCorrect(password)
-
-    if(!isPasswordValid){
-        throw new ApiError(401, "Invalid password")
+    if (!user.isActive) {
+        throw new ApiError(403, "Your account has been deactivated");
     }
 
-    const {accessToken, refreshToken} = await generateAccessAndRefreshToken(user._id);
+    const isPasswordValid = await user.isPasswordCorrect(password);
 
-        return res
-    .status(200)
-    .cookie("accessToken", accessToken, cookieOptions)
-    .cookie("refreshToken", refreshToken, cookieOptions)
-    .json(
+    if (!isPasswordValid) {
+        throw new ApiError(401, "Invalid email or password");
+    }
+
+    user.lastLoginAt = new Date();
+
+    const tokens = await generateAccessAndRefreshToken(user);
+
+    const loggedInUser = await User.findById(user._id).select(
+        "-password -refreshToken"
+    );
+
+    return sendAuthResponse(
+        res,
+        200,
+        loggedInUser,
+        tokens,
+        "User logged in successfully"
+    );
+});
+
+// GOOGLE LOGIN
+const googleAuth = asyncHandler(async (req, res) => {
+    const { credential } = req.body;
+
+    if (!credential) {
+        throw new ApiError(400, "Google credential is required");
+    }
+
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+
+    if (!clientId) {
+        throw new ApiError(500, "Google Client ID is missing");
+    }
+
+    let ticket;
+
+    try {
+        ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: clientId,
+        });
+    } catch {
+        throw new ApiError(401, "Invalid or expired Google credential");
+    }
+
+    const payload = ticket.getPayload();
+
+    if (!payload?.sub || !payload?.email || !payload.email_verified) {
+        throw new ApiError(401, "Google account verification failed");
+    }
+
+    const googleId = payload.sub;
+    const email = payload.email.trim().toLowerCase();
+    const fullname = payload.name?.trim();
+
+    if (!fullname) {
+        throw new ApiError(400, "Google account name is missing");
+    }
+
+    let user = await User.findOne({ googleId });
+
+    if (!user) {
+        user = await User.findOne({ email });
+
+        if (user && user.googleId && user.googleId !== googleId) {
+            throw new ApiError(409, "Google account does not match this email");
+        }
+
+        if (user) {
+            user.googleId = googleId;
+        }
+    }
+
+    if (user) {
+        if (!user.isActive) {
+            throw new ApiError(403, "Your account has been deactivated");
+        }
+
+        user.avatar = payload.picture || user.avatar;
+        user.isEmailVerified = true;
+        user.lastLoginAt = new Date();
+
+        if (!user.fullname) {
+            user.fullname = fullname;
+        }
+
+        await user.save();
+    } else {
+        user = await User.create({
+            fullname,
+            email,
+            googleId,
+            avatar: payload.picture || "",
+            isEmailVerified: true,
+            isActive: true,
+            lastLoginAt: new Date(),
+        });
+    }
+
+    const tokens = await generateAccessAndRefreshToken(user);
+
+    const loggedInUser = await User.findById(user._id).select(
+        "-password -refreshToken"
+    );
+
+    return sendAuthResponse(
+        res,
+        200,
+        loggedInUser,
+        tokens,
+        "Google authentication successful"
+    );
+});
+
+// LOGOUT
+const logoutUser = asyncHandler(async (req, res) => {
+    await User.findByIdAndUpdate(req.user._id, {
+        $set: { refreshToken: null },
+    });
+
+    return res
+        .status(200)
+        .clearCookie("accessToken", cookieOptions)
+        .clearCookie("refreshToken", cookieOptions)
+        .json(
+            new ApiResponse(200, {}, "User logged out successfully")
+        );
+});
+
+// REFRESH ACCESS TOKEN
+const refreshAccessToken = asyncHandler(async (req, res) => {
+    const incomingRefreshToken = req.cookies?.refreshToken;
+
+    if (!incomingRefreshToken) {
+        throw new ApiError(401, "Refresh token is required");
+    }
+
+    let decodedToken;
+
+    try {
+        decodedToken = jwt.verify(
+            incomingRefreshToken,
+            process.env.REFRESH_TOKEN_SECRET
+        );
+    } catch {
+        throw new ApiError(401, "Invalid or expired refresh token");
+    }
+
+    const user = await User.findById(decodedToken._id);
+
+    if (!user || user.refreshToken !== incomingRefreshToken) {
+        throw new ApiError(401, "Invalid refresh token");
+    }
+
+    if (!user.isActive) {
+        throw new ApiError(403, "Your account has been deactivated");
+    }
+
+    const tokens = await generateAccessAndRefreshToken(user);
+
+    return res
+        .status(200)
+        .cookie("accessToken", tokens.accessToken, cookieOptions())
+        .cookie("refreshToken", tokens.refreshToken, cookieOptions())
+        .json(
+            new ApiResponse(
+                200,
+                { accessToken: tokens.accessToken },
+                "Access token refreshed successfully"
+            )
+        );
+});
+
+// CHANGE PASSWORD
+const changeCurrentPassword = asyncHandler(async (req, res) => {
+    const { oldPassword, newPassword } = req.body;
+
+    if (!oldPassword || !newPassword) {
+        throw new ApiError(400, "Both passwords are required");
+    }
+
+    if (newPassword.length < 8) {
+        throw new ApiError(400, "New password must be at least 8 characters");
+    }
+
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+        throw new ApiError(404, "User not found");
+    }
+
+    const isPasswordCorrect = await user.isPasswordCorrect(oldPassword);
+
+    if (!isPasswordCorrect) {
+        throw new ApiError(400, "Old password is incorrect");
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    return res.status(200).json(
+        new ApiResponse(200, {}, "Password changed successfully")
+    );
+});
+
+// CURRENT USER
+const getCurrentUser = asyncHandler(async (req, res) => {
+    return res.status(200).json(
         new ApiResponse(
             200,
-            {
-                user: loginUser,
-                accessToken,
-                refreshToken
-            },
-            "User logged in Successfully"
+            req.user,
+            "Current user fetched successfully"
         )
-    )
-})
-
-    const logoutUser = asyncHandler(async(req,res)=>{
-        await User.findByIdAndUpdate(
-            req.user._id,
-            {
-                $unset:{
-                    refreshToken: 1
-                }
-            },
-            {
-                new: true
-            }
-        )
-
-        return res
-            .status(200)
-            .clearCookie("accessToken", cookieOptions)
-            .clearCookie("refreshToken", cookieOptions)
-            .json(
-            new ApiResponse(
-                200,
-                {},
-                "User logged out Successfully")
-        )
-
-    })
-
-    const refreshAccessToken = asyncHandler(async(req,res) =>{
-        const incomingRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken
-
-        if(!incomingRefreshToken){
-            throw new ApiError(401, "Unauthorized request")
-        }
-
-        try {
-            const decodedToken = jwt.verify(
-                incomingRefreshToken,
-                process.env.REFRESH_TOKEN_SECRET
-            )
-
-            const user = await User.findById(decodedToken?._id)
-
-            if(!user){
-                throw new ApiError(401, "Invalid Access Token")
-            }
-
-            if(incomingRefreshToken !== user?.refreshToken){
-                throw new ApiError(401, "Invalid Access Token")
-            }
-
-            const {accessToken, refreshToken: newRefreshToken} = await generateAccessAndRefreshToken(user._id)
-
-            return res
-            .status(200)
-            .cookie("accessToken", accessToken, cookieOptions)
-            .cookie("refreshToken", newRefreshToken, cookieOptions)
-            .json(
-            new ApiResponse(
-                200,
-                {accessToken, refreshToken: newRefreshToken},
-                "Access Token Refreshed Successfully"
-            )
-        )
-
-       
-    } catch (error) {
-        throw new ApiError(
-            401,
-            error?.message || "Invalid refresh token")
-    }
-    })
-
-    const ChangeCurrentPassword = asyncHandler(async(req, res)=>{
-        const {oldPassword, newPassword} = req.body
-
-        const user = await User.findById(req.user?._id)
-
-        const isPasswordCorrect = await user.isPasswordCorrect(oldPassword)
-
-        if(!isPasswordCorrect){
-            throw new ApiError(400, "Invalid old password")
-        }
-
-        user.password = newPassword
-        await user.save({ValiditionBeforeSave: false})
-
-
-        return res
-        .status(200)
-        .json(new ApiResponse(200,{},"Password changed successfully"))
-    })
-
-    const getCurrentUser = asyncHandler(async(req, res) =>{
-        return res
-        .status(200)
-        .json(new ApiResponse(
-        200,
-        req.user,
-        "Current user fetched successfully"
-        ))
-    })
-
-
+    );
+});
 
 export {
     googleAuth,
@@ -363,6 +333,6 @@ export {
     loginUser,
     logoutUser,
     refreshAccessToken,
-    ChangeCurrentPassword,
-    getCurrentUser
-}
+    changeCurrentPassword,
+    getCurrentUser,
+};

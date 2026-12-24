@@ -1,1 +1,1 @@
-export const DB_NAME = "EYE LOOP";
+export const DB_NAME = "EYE_LOOP";

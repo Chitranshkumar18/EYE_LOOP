@@ -1,29 +1,28 @@
 import { Router } from "express";
+
 import {
-  googleAuth,
-  registerUser,
-  loginUser,
-  logoutUser,
-  refreshAccessToken,
-  ChangeCurrentPassword,
-  getCurrentUser,
+    googleAuth,
+    registerUser,
+    loginUser,
+    logoutUser,
+    refreshAccessToken,
+    changeCurrentPassword,
+    getCurrentUser,
 } from "../controllers/auth.controllers.js";
 
-// Once auth middleware is added, uncomment this import and attach verifyJWT
-// to the protected routes below:
-// import { verifyJWT } from "../middleware/auth.middleware.js";
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
 // Public routes
-router.post("/google", googleAuth);
 router.post("/register", registerUser);
 router.post("/login", loginUser);
+router.post("/google", googleAuth);
 router.post("/refresh-token", refreshAccessToken);
 
-// Protected routes (add verifyJWT middleware once created)
-router.post("/logout", logoutUser);
-router.patch("/change-password", ChangeCurrentPassword);
-router.get("/me", getCurrentUser);
+// Protected routes
+router.post("/logout", verifyJWT, logoutUser);
+router.get("/me", verifyJWT, getCurrentUser);
+router.patch("/change-password", verifyJWT, changeCurrentPassword);
 
 export default router;

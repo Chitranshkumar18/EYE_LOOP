@@ -101,8 +101,8 @@ userSchema.methods.generateAccessToken = function () {
   return jwt.sign(
     {
       _id: this._id,
-      email: this.Email,
-      fullName: this.FullName,
+      email: this.email,
+      fullname: this.fullname,
     },
     process.env.ACCESS_TOKEN_SECRET,
     {
