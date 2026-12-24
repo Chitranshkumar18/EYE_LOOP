@@ -27,18 +27,18 @@ const STORAGE_KEYS = {
   theme: 'ew_theme_v1',
 }
 
-// const DEFAULT_USERS = [
-//   {
-//     id: 'u-demo',
-//     name: 'Aarav Sharma',
-//     email: 'demo@eyewallah.in',
-//     phone: '+91 98100 12345',
-//     password: 'demo',
-//     initials: 'AS',
-//     verified: true,
-//     rating: 4.9,
-//   },
-// ]
+const DEFAULT_USERS = [
+  {
+    id: 'u-demo',
+    name: 'Aarav Sharma',
+    email: 'demo@eyewallah.in',
+    phone: '+91 98100 12345',
+    password: 'demo',
+    initials: 'AS',
+    verified: true,
+    rating: 4.9,
+  },
+]
 
 function loadJson(key, fallback) {
   try {
@@ -52,7 +52,7 @@ function loadJson(key, fallback) {
 export default function App() {
   // Persisted domain state
   const [listings, setListings] = useState(() => loadJson(STORAGE_KEYS.listings, INITIAL_LISTINGS))
-  //const [users, setUsers] = useState(() => loadJson(STORAGE_KEYS.users, DEFAULT_USERS))
+  const [users, setUsers] = useState(() => loadJson(STORAGE_KEYS.users, DEFAULT_USERS))
   const [user, setUser] = useState(() => loadJson(STORAGE_KEYS.currentUser, null))
   const [savedIds, setSavedIds] = useState(() => loadJson(STORAGE_KEYS.saved, []))
   const [orders, setOrders] = useState(() => loadJson(STORAGE_KEYS.orders, []))
@@ -113,14 +113,14 @@ export default function App() {
     }
   }, [listings])
 
-  // useEffect(() => {
-  //   localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users))
-  // }, [users])
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users))
+  }, [users])
 
-  // useEffect(() => {
-  //   if (user) localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify(user))
-  //   else localStorage.removeItem(STORAGE_KEYS.currentUser)
-  // }, [user])
+  useEffect(() => {
+    if (user) localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify(user))
+    else localStorage.removeItem(STORAGE_KEYS.currentUser)
+  }, [user])
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedIds))
@@ -670,7 +670,7 @@ export default function App() {
         onEditListing={handleEditListing}
       />
 
-      {/* <AuthModal
+      <AuthModal
         isOpen={authModal.open}
         initialMode={authModal.mode}
         reason={authModal.reason}
@@ -680,7 +680,7 @@ export default function App() {
           setPendingAction(null)
         }}
         onAuthSuccess={handleAuthSuccess}
-      /> */}
+      />
 
       <UploadModal
         isOpen={uploadOpen}
