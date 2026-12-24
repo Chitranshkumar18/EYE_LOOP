@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles, Sun, Moon, ShoppingBag } from 'lucide-react'
+import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles, Sun, Moon, ShoppingBag, Loader2 } from 'lucide-react'
 
 export default function Navbar({
   user,
+  authLoading = false,
   activeLocation,
   radiusKm,
   savedCount,
@@ -117,7 +118,12 @@ export default function Navbar({
           </button>
 
           {/* Auth / User dropdown */}
-          {user ? (
+          {authLoading ? (
+            <div className="hidden items-center gap-1.5 rounded-full border border-[#E2DCD1] bg-white px-3.5 py-2 text-xs font-medium text-[#6C665E] sm:inline-flex">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#22443A]" />
+              <span>Checking…</span>
+            </div>
+          ) : user ? (
             <div className="relative hidden sm:block">
               <button
                 type="button"
@@ -274,11 +280,20 @@ export default function Navbar({
           </div>
 
           <div className="mt-3 border-t border-[#E6E1D8] pt-3">
-            {user ? (
+            {authLoading ? (
+              <div className="flex items-center justify-center gap-2 rounded-full border border-[#E2DCD1] bg-white py-2.5 text-xs font-medium text-[#6C665E]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#22443A]" />
+                <span>Checking session…</span>
+              </div>
+            ) : user ? (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2.5 px-3 py-1">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#22443A] text-xs font-semibold text-white">
-                    {user.initials}
+                  <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#22443A] text-xs font-semibold text-white">
+                    {user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt={user.name} className="h-full w-full object-cover" />
+                    ) : (
+                      user.initials
+                    )}
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-[#171614]">{user.name}</p>

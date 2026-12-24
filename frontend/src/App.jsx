@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { SearchX, Plus } from 'lucide-react'
 import { INITIAL_LISTINGS, PRESET_LOCATIONS } from './data/seedData'
 import { calculateDistanceKm, formatDiopter, reverseGeocode } from './utils/geo'
+import { getCurrentUserApi, logoutUserApi, mapBackendUser } from './utils/authApi'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import LocationBar from './components/LocationBar'
@@ -19,26 +20,11 @@ import Toast from './components/Toast'
 
 const STORAGE_KEYS = {
   listings: 'ew_listings_v1',
-  users: 'ew_users_v1',
-  currentUser: 'ew_current_user_v1',
   saved: 'ew_saved_v1',
   orders: 'ew_orders_v1',
   chats: 'ew_chats_v1',
   theme: 'ew_theme_v1',
 }
-
-const DEFAULT_USERS = [
-  {
-    id: 'u-demo',
-    name: 'Aarav Sharma',
-    email: 'demo@eyewallah.in',
-    phone: '+91 98100 12345',
-    password: 'demo',
-    initials: 'AS',
-    verified: true,
-    rating: 4.9,
-  },
-]
 
 function loadJson(key, fallback) {
   try {
@@ -52,8 +38,8 @@ function loadJson(key, fallback) {
 export default function App() {
   // Persisted domain state
   const [listings, setListings] = useState(() => loadJson(STORAGE_KEYS.listings, INITIAL_LISTINGS))
-  const [users, setUsers] = useState(() => loadJson(STORAGE_KEYS.users, DEFAULT_USERS))
-  const [user, setUser] = useState(() => loadJson(STORAGE_KEYS.currentUser, null))
+  const [user, setUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
   const [savedIds, setSavedIds] = useState(() => loadJson(STORAGE_KEYS.saved, []))
   const [orders, setOrders] = useState(() => loadJson(STORAGE_KEYS.orders, []))
   const [chats, setChats] = useState(() => loadJson(STORAGE_KEYS.chats, {}))
@@ -104,6 +90,44 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [authModal.open, uploadOpen, txListingId, selectedListingId, activityDrawer.open])
 
+  // Restore authenticated session from backend HttpOnly cookie
+  useEffect(() => {
+    let cancelled = false
+
+    try {
+      localStorage.removeItem('ew_users_v1')
+      localStorage.removeItem('ew_current_user_v1')
+    } catch {
+      // Ignore storage errors
+    }
+
+    const restoreSession = async () => {
+      try {
+        const payload = await getCurrentUserApi()
+        const rawUser = payload?.data?.user ?? payload?.data
+        const mappedUser = mapBackendUser(rawUser)
+
+        if (!cancelled) {
+          setUser(mappedUser)
+        }
+      } catch {
+        if (!cancelled) {
+          setUser(null)
+        }
+      } finally {
+        if (!cancelled) {
+          setAuthLoading(false)
+        }
+      }
+    }
+
+    restoreSession()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   // Persist changes to localStorage
   useEffect(() => {
     try {
@@ -112,15 +136,6 @@ export default function App() {
       // Ignore quota errors for large base64 photos
     }
   }, [listings])
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users))
-  }, [users])
-
-  useEffect(() => {
-    if (user) localStorage.setItem(STORAGE_KEYS.currentUser, JSON.stringify(user))
-    else localStorage.removeItem(STORAGE_KEYS.currentUser)
-  }, [user])
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedIds))
@@ -340,18 +355,15 @@ export default function App() {
   }
 
   // Auth success handler — automatically resumes pending action!
-  const handleAuthSuccess = (authedUser, isNew, isDemo = false) => {
-    if (isNew) {
-      setUsers((prev) => [...prev, authedUser])
-    } else if (isDemo && !users.some((u) => u.email === authedUser.email)) {
-      setUsers((prev) => [...prev, authedUser])
-    }
+  const handleAuthSuccess = (authedUser, provider = 'login') => {
+    if (!authedUser) return
     setUser(authedUser)
     setAuthModal({ open: false, mode: 'login', reason: '' })
+    const firstName = authedUser.name.split(' ')[0]
     showToast(
-      isNew
-        ? `Welcome to EYE LOOP, ${authedUser.name.split(' ')[0]}!`
-        : `Signed in as ${authedUser.name.split(' ')[0]}.`
+      provider === 'google'
+        ? `Welcome, ${firstName}! Signed in with Google.`
+        : `Signed in as ${firstName}.`
     )
 
     if (pendingAction?.type === 'upload') {
@@ -364,9 +376,21 @@ export default function App() {
     }
   }
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await logoutUserApi()
+    } catch (err) {
+      if (err?.status !== 401) {
+        showToast(err?.message || 'Could not sign out. Please try again.', 'error')
+        return
+      }
+    }
+
     setUser(null)
     setPendingAction(null)
+    setUploadOpen(false)
+    setEditingListing(null)
+    setTxListingId(null)
     setProfileView({ open: false, tab: 'listings' })
     showToast('You have signed out.', 'info')
   }
@@ -388,7 +412,6 @@ export default function App() {
     if (!user) return
     const updatedUser = { ...user, ...updates }
     setUser(updatedUser)
-    setUsers((prev) => prev.map((u) => (u.id === user.id ? updatedUser : u)))
     setListings((prev) =>
       prev.map((item) =>
         item.seller?.id === user.id
@@ -482,6 +505,7 @@ export default function App() {
     <div className="min-h-screen bg-[#FAF8F5] text-[#171614]">
       <Navbar
         user={user}
+        authLoading={authLoading}
         activeLocation={activeLocation}
         radiusKm={radiusKm}
         savedCount={savedIds.length}
@@ -674,7 +698,6 @@ export default function App() {
         isOpen={authModal.open}
         initialMode={authModal.mode}
         reason={authModal.reason}
-        users={users}
         onClose={() => {
           setAuthModal({ open: false, mode: 'login', reason: '' })
           setPendingAction(null)
@@ -683,8 +706,8 @@ export default function App() {
       />
 
       <UploadModal
-        isOpen={uploadOpen}
-        user={user || DEFAULT_USERS[0]}
+        isOpen={Boolean(uploadOpen && user)}
+        user={user}
         activeLocation={activeLocation}
         editingListing={editingListing}
         onClose={() => {
@@ -695,9 +718,9 @@ export default function App() {
       />
 
       <ChatModal
-        item={txEntry?.item || null}
+        item={user ? txEntry?.item || null : null}
         distanceKm={txEntry?.distanceKm ?? null}
-        user={user || DEFAULT_USERS[0]}
+        user={user}
         messages={activeChatMessages}
         onClose={() => setTxListingId(null)}
         onSendMessage={handleSendChatMessage}
