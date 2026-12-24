@@ -14,12 +14,14 @@ import cloudinary from "cloudinary";
 // 7. Get nearby listings
 
 
-// Cloudinary configuration
-cloudinary.v2.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+// Configure Cloudinary lazily (after dotenv.config() has loaded env vars)
+const configureCloudinary = () => {
+  cloudinary.v2.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME?.trim(),
+    api_key: process.env.CLOUDINARY_API_KEY?.trim(),
+    api_secret: process.env.CLOUDINARY_API_SECRET?.trim(),
+  });
+};
 
 // Upload image to Cloudinary
 const uploadImage = async (image) => {
@@ -34,6 +36,7 @@ const uploadImage = async (image) => {
 
   // Upload base64 image
   if (image.startsWith("data:image")) {
+    configureCloudinary();
     const uploadedImage = await cloudinary.v2.uploader.upload(image, {
       folder: "eye-loop/listings",
       resource_type: "image",
@@ -70,7 +73,7 @@ const getUserId = (req) => {
 };
 
 // Prepare and validate listing data
-const prepareListingData = async (body, isUpdate = false) => {
+const prepareListingData = async (body, isUpdate = false, existingCategory) => {
 const {
   title,
   company,
