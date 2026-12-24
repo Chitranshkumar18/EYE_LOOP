@@ -1,72 +1,119 @@
-import mongoose,{Schema} from "mongoose";
+
+import mongoose, { Schema } from "mongoose";
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
 
 const userSchema = new Schema(
-    {
-         FullName:{
-            type: String,
-            required:true,
-            trim:true,
-            index:true,
-        },
-        Email:{
-            type: String,
-            required:true,
-            trim:true,
-            unique:true,
-            lowercase:true
-        },
-        Password:{
-            type: String,
-            required:[true,"Password is required"]
-        },
-        Phone:{
-            type: Number,
-            required:[true,"Phone Number is required"],
-            trim:true,
-            unique:true,
-            minLength:[10,"Phone Number must be 10 digits"],
-            maxLength:[10,"Phone Number must be 10 digits"]
-        },
+  {
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
     },
-    {timestamps:true})
 
-    export const User = mongoose.model("User", userSchema); // User -->> users
+    avatar: {
+      type: String,
+      default: "",
+    },
 
-    userSchema.pre("save", async function(){
-    if(!this.isModified("password")) return;
-    this.password = await bcrypt.hash(this.password, 10)
-    })
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
+    },
 
-    userSchema.methods.ispasswordCorrect = async function(password){ // 
-    return await bcrypt.compare(password, this.password)
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+
+    lastLoginAt: {
+      type: Date,
+      default: null,
+    },
+
+    refreshToken: {
+      type: String,
+      default: null,
+    },
+
+    FullName: {
+      type: String,
+      required: true,
+      trim: true,
+      index: true,
+    },
+
+    Email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+
+    password: {
+      type: String,
+      required: function () {
+        return !this.googleId;
+      },
+      minlength: [8, "Password must be at least 8 characters"],
+    },
+
+    phone: {
+      type: String,
+      default: null,
+      trim: true,
+      match: [
+        /^\d{10}$/,
+        "Phone number must be exactly 10 digits",
+      ],
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Password Hashing
+userSchema.pre("save", async function () {
+  if (!this.isModified("password") || !this.password) return;
+
+  this.password = await bcrypt.hash(this.password, 10);
+});
+
+// Password Verification
+userSchema.methods.isPasswordCorrect = async function (password) {
+  if (!this.password) return false;
+
+  return await bcrypt.compare(password, this.password);
+};
+
+// Generate Access Token
+userSchema.methods.generateAccessToken = function () {
+  return jwt.sign(
+    {
+      _id: this._id,
+      email: this.Email,
+      fullName: this.FullName,
+    },
+    process.env.ACCESS_TOKEN_SECRET,
+    {
+      expiresIn: process.env.ACCESS_TOKEN_EXPIRY,
     }
+  );
+};
 
+// Generate Refresh Token
+userSchema.methods.generateRefreshToken = function () {
+  return jwt.sign(
+    {
+      _id: this._id,
+    },
+    process.env.REFRESH_TOKEN_SECRET,
+    {
+      expiresIn: process.env.REFRESH_TOKEN_EXPIRY,
+    }
+  );
+};
 
-    userSchema.methods.generateAccessToken = function(){ // Access token ----->>>Used for normal authenticated requests.(short-lived permission)
-    return jwt.sign(
-        {
-            _id: this._id,
-            email: this.email,
-            username: this.username,
-            fullName: this.fullName
-        },
-        process.env.ACCESS_TOKEN_SECRET,
-        {
-            expiresIn: process.env.ACCESS_TOKEN_EXPIRY
-        }
-    )
-}
-
-userSchema.methods.generateRefreshToken = function(){ // Refresh token ----->>>Used to obtain a new access token after the access token expires.(long-lived permission)
-    return jwt.sign(
-        {
-            _id: this._id,
-        },
-        process.env.REFRESH_TOKEN_SECRET,
-        {
-            expiresIn: process.env.REFRESH_TOKEN_EXPIRY
-        }
-    )
-}
-
- 
+export const User = mongoose.model("User", userSchema);

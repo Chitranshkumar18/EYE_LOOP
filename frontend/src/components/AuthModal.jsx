@@ -133,37 +133,41 @@ export default function AuthModal({
     setGoogleLoading(true)
     try {
       await loadGoogleScript()
-      const client = window.google.accounts.oauth2.initTokenClient({
+      window.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
-        scope: 'openid email profile',
-        callback: async (tokenResponse) => {
-          if (tokenResponse?.error) {
-            setGoogleLoading(false)
-            setError('Google sign-up was cancelled. Please try again.')
-            return
-          }
-          try {
-            const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-              headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-            })
-            if (!res.ok) throw new Error('Failed to fetch Google profile')
-            const profile = await res.json()
-            finishGoogleAuth({
-              fullName: profile.name || '',
-              userEmail: profile.email || '',
-              picture: profile.picture || null,
-            })
-          } catch {
-            setError('Unable to read your Google profile. Please try again.')
-          } finally {
-            setGoogleLoading(false)
-          }
-        },
-        error_callback: () => {
-          setGoogleLoading(false)
-          setError('Google popup could not be opened. Check popup blockers and try again.')
-        },
-      })
+        callback: async (response) => {
+        try {
+          const result = await fetch(
+          "http://localhost:5000/api/v1/auth/google",
+          {
+          method: "POST",
+          headers: {
+          "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            credential: response.credential,
+          }),
+        }
+      );
+
+      const data = await result.json();
+
+      if (!result.ok) {
+        throw new Error(data.message || "Google login failed");
+      }
+
+      // Use data.data.user for the logged-in user.
+      // Update your frontend authentication state here.
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setGoogleLoading(false);
+    }
+  },
+});
+
+window.google.accounts.id.prompt();
       client.requestAccessToken()
     } catch {
       setGoogleLoading(false)
