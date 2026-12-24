@@ -4,6 +4,16 @@ import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import cloudinary from "cloudinary";
 
+
+// 1. Create a new listing
+// 2. Get all available listings with filters and pagination
+// 3. Get a single listing by ID
+// 4. Update listing
+// 5. Delete listing
+// 6. Get listings created by logged-in user
+// 7. Get nearby listings
+
+
 // Cloudinary configuration
 cloudinary.v2.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
