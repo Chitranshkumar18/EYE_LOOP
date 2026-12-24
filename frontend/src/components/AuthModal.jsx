@@ -62,7 +62,7 @@ export default function AuthModal({
   isOpen,
   initialMode = 'login',
   reason = '',
-  users,
+  users, // --------------------------------------------------------------
   onClose,
   onAuthSuccess,
 }) {
@@ -99,30 +99,30 @@ export default function AuthModal({
     setShowGoogleFallback(false)
   }
 
-  const finishGoogleAuth = ({ fullName, userEmail, picture = null }) => {
-    const cleanEmail = userEmail.trim().toLowerCase()
-    const existing = users.find((u) => u.email.toLowerCase() === cleanEmail)
-    if (existing) {
-      resetFields()
-      onAuthSuccess(existing, false)
-      return
-    }
-    const safeName = fullName.trim() || cleanEmail.split('@')[0]
-    const newUser = {
-      id: `u-google-${Date.now()}`,
-      name: safeName,
-      email: cleanEmail,
-      phone: '',
-      password: '',
-      initials: getInitials(safeName),
-      avatarUrl: picture,
-      authProvider: 'google',
-      verified: true,
-      rating: 5.0,
-    }
-    resetFields()
-    onAuthSuccess(newUser, true)
-  }
+  // const finishGoogleAuth = ({ fullName, userEmail, picture = null }) => {
+  //   const cleanEmail = userEmail.trim().toLowerCase()
+  //   const existing = users.find((u) => u.email.toLowerCase() === cleanEmail)
+  //   if (existing) {
+  //     resetFields()
+  //     onAuthSuccess(existing, false)
+  //     return
+  //   }
+  //   const safeName = fullName.trim() || cleanEmail.split('@')[0]
+  //   const newUser = {
+  //     id: `u-google-${Date.now()}`,
+  //     name: safeName,
+  //     email: cleanEmail,
+  //     phone: '',
+  //     password: '',
+  //     initials: getInitials(safeName),
+  //     avatarUrl: picture,
+  //     authProvider: 'google',
+  //     verified: true,
+  //     rating: 5.0,
+  //   }
+  //   resetFields()
+  //   onAuthSuccess(newUser, true)
+  // }
 
   const handleContinueWithGoogle = async () => {
     setError('')
@@ -250,21 +250,21 @@ window.google.accounts.id.prompt();
     onAuthSuccess(existing, false)
   }
 
-  const handleDemoLogin = () => {
-    const demoUser =
-      users.find((u) => u.email === 'demo@eyewallah.in') || {
-        id: 'u-demo',
-        name: 'Aarav Sharma',
-        email: 'demo@eyewallah.in',
-        phone: '+91 98100 12345',
-        password: 'demo',
-        initials: 'AS',
-        verified: true,
-        rating: 4.9,
-      }
-    resetFields()
-    onAuthSuccess(demoUser, false, true)
-  }
+  // const handleDemoLogin = () => {
+  //   const demoUser =
+  //     users.find((u) => u.email === 'demo@eyewallah.in') || {
+  //       id: 'u-demo',
+  //       name: 'Aarav Sharma',
+  //       email: 'demo@eyewallah.in',
+  //       phone: '+91 98100 12345',
+  //       password: 'demo',
+  //       initials: 'AS',
+  //       verified: true,
+  //       rating: 4.9,
+  //     }
+  //   resetFields()
+  //   onAuthSuccess(demoUser, false, true)
+  // }
 
   return (
     <div
