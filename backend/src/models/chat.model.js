@@ -17,6 +17,12 @@ const chatSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Deterministic sorted pair key (e.g. "id1_id2") so multiple buyers can chat on the same listing
+    participantKey: {
+      type: String,
+      required: true,
+    },
+
     lastMessage: {
       type: String,
       default: "",
@@ -37,10 +43,13 @@ const chatSchema = new mongoose.Schema(
   }
 );
 
-// Prevent duplicate chats for the same listing and participants
+// Prevent duplicate chats for the same listing and participant pair
 chatSchema.index(
-  { listing: 1, participants: 1 },
-  { unique: true }
+  { listing: 1, participantKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { participantKey: { $type: "string" } },
+  }
 );
 
 const Chat = mongoose.model("Chat", chatSchema);

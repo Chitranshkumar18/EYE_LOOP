@@ -97,6 +97,7 @@ const createOrGetChat = asyncHandler(async (req, res) => {
 
   // Sort participant IDs consistently to match the unique compound index
   const participants = [String(userId), String(otherUserId)].sort();
+  const participantKey = participants.join("_");
 
   let chatId;
 
@@ -104,6 +105,7 @@ const createOrGetChat = asyncHandler(async (req, res) => {
     const newChat = await Chat.create({
       listing: listingId,
       participants,
+      participantKey,
     });
     chatId = newChat._id;
   } catch (error) {
