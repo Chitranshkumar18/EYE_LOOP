@@ -19,7 +19,12 @@ const prescriptionSchema = new Schema(
       type: Number,
       default: 0,
     },
-    axis: {
+    rightAxis: {
+      type: Number,
+      min: 0,
+      max: 180,
+    },
+    leftAxis: {
       type: Number,
       min: 0,
       max: 180,
@@ -49,6 +54,17 @@ const listingSchema = new mongoose.Schema(
     company: {
       type: String,
       trim: true,
+    },
+
+    frameStyle: {
+      type: String,
+      default: "",
+    },
+
+    saleType: {
+      type: String,
+      enum: ["with-frame", "only-lens"],
+      default: undefined,
     },
 
     description: {
@@ -83,6 +99,13 @@ const listingSchema = new mongoose.Schema(
       type: String,
       enum: ["sell", "exchange", "donate"],
       required: true,
+    },
+    intents: {
+      type: [{
+        type: String,
+        enum: ["sell", "exchange", "donate"],
+      }],
+      default: undefined,
     },
 
     prescription: {

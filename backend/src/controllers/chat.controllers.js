@@ -27,7 +27,7 @@ const getUserId = (req) => {
 
 const populateChat = (query) =>
   query
-    .populate("participants", "FullName Email profileImage")
+    .populate("participants", "fullname email avatar")
     .populate(
       "listing",
       "title company images price intent status location seller"

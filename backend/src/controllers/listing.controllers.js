@@ -129,22 +129,42 @@ const prepareListingData = async (body, isUpdate = false) => {
 
   // Frontend sends intents as an array.
   // Current Listing model supports only one intent.
-  if (intents !== undefined || intent !== undefined) {
-    const selectedIntent =
-      Array.isArray(intents) && intents.length > 0
-        ? intents.includes("sell")
-          ? "sell"
-          : intents.includes("exchange")
-            ? "exchange"
-            : intents[0]
-        : intent;
+  // if (intents !== undefined || intent !== undefined) {
+  //   const selectedIntent =
+  //     Array.isArray(intents) && intents.length > 0
+  //       ? intents.includes("sell")
+  //         ? "sell"
+  //         : intents.includes("exchange")
+  //           ? "exchange"
+  //           : intents[0]
+  //       : intent;
 
-    if (!["sell", "exchange", "donate"].includes(selectedIntent)) {
-      throw new ApiError(400, "Invalid listing intent");
-    }
+  //   if (!["sell", "exchange", "donate"].includes(selectedIntent)) {
+  //     throw new ApiError(400, "Invalid listing intent");
+  //   }
 
-    data.intent = selectedIntent;
+  //   data.intent = selectedIntent;
+  // }
+
+
+if (intents !== undefined || intent !== undefined) {
+  const selectedIntents =
+    Array.isArray(intents) && intents.length
+      ? [...new Set(intents)]
+      : [intent];
+
+  if (
+    selectedIntents.some(
+      (value) => !["sell", "exchange", "donate"].includes(value)
+    )
+  ) {
+    throw new ApiError(400, "Invalid listing intent");
   }
+
+  data.intents = selectedIntents;
+  data.intent = selectedIntents[0];
+}
+
 
   // Frontend sends imageUrl; model stores images as an array.
   if (imageUrl !== undefined || images !== undefined) {
@@ -192,7 +212,9 @@ const prepareListingData = async (body, isUpdate = false) => {
       leftCyl: Number(prescription.leftCyl ?? 0),
 
       // Current model supports only one axis value.
-      axis: Number(prescription.rightAxis ?? prescription.axis ?? 0),
+      // axis: Number(prescription.rightAxis ?? prescription.axis ?? 0),
+      rightAxis: Number(prescription.rightAxis ?? 0),
+      leftAxis: Number(prescription.leftAxis ?? 0),
 
       pd: Number(prescription.pd),
     };
@@ -250,26 +272,67 @@ const getAllListings = asyncHandler(async (req, res) => {
     limit = 12,
   } = req.query;
 
-  const filter = { status: "available" };
+  // const filter = { status: "available" };
 
-  if (category) filter.category = category;
-  if (intent) filter.intent = intent;
-  if (condition) filter.condition = formatCondition(condition);
+  // if (category) filter.category = category;
+  // if (intent) {
+  //   filter.$or = [
+  //     { intents: intent },
+  //     { intents: { $exists: false }, intent },
+  //   ];
+  // }
+  // if (condition) filter.condition = formatCondition(condition);
 
-  if (city) {
-    filter["location.city"] = {
-      $regex: city,
-      $options: "i",
-    };
-  }
+  // if (city) {
+  //   filter["location.city"] = {
+  //     $regex: city,
+  //     $options: "i",
+  //   };
+  // }
 
-  if (search) {
-    filter.$or = [
-      { title: { $regex: search, $options: "i" } },
-      { company: { $regex: search, $options: "i" } },
-      { description: { $regex: search, $options: "i" } },
-    ];
-  }
+  // if (search) {
+  //   filter.$or = [
+  //     { title: { $regex: search, $options: "i" } },
+  //     { company: { $regex: search, $options: "i" } },
+  //     { description: { $regex: search, $options: "i" } },
+  //   ];
+  // }
+
+
+
+
+
+  //---------------------------------------------------------------------------------------------
+
+const filter = { status: "available" };
+
+if (category) filter.category = category;
+
+if (intent) {
+  filter.$or = [
+    { intents: intent },
+    { intents: { $exists: false }, intent },
+  ];
+}
+
+if (search) {
+  filter.$and = [
+    {
+      $or: [
+        { title: { $regex: search, $options: "i" } },
+        { company: { $regex: search, $options: "i" } },
+        { description: { $regex: search, $options: "i" } },
+      ],
+    },
+  ];
+}
+//----------------------------------------------------------------------------------------------
+
+
+
+
+
+
 
   if (minPrice !== undefined || maxPrice !== undefined) {
     filter.price = {};
@@ -289,7 +352,7 @@ const getAllListings = asyncHandler(async (req, res) => {
 
   const [listings, totalListings] = await Promise.all([
     Listing.find(filter)
-      .populate("seller", "FullName Email")
+      .populate("seller", "fullname email avatar phone")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(pageLimit),
@@ -320,7 +383,7 @@ const getListingById = asyncHandler(async (req, res) => {
 
   const listing = await Listing.findById(id).populate(
     "seller",
-    "FullName Email Phone"
+    "fullname email avatar phone"
   );
 
   if (!listing) {
@@ -356,7 +419,7 @@ const updateListing = asyncHandler(async (req, res) => {
       new: true,
       runValidators: true,
     }
-  ).populate("seller", "FullName Email");
+  ).populate("seller", "fullname email avatar phone");
 
   return res.status(200).json(
     new ApiResponse(200, updatedListing, "Listing updated successfully")
@@ -436,7 +499,7 @@ const getNearbyListings = asyncHandler(async (req, res) => {
   }
 
   const listings = await Listing.find({ status: "available" })
-    .populate("seller", "FullName Email");
+    .populate("seller", "fullname email avatar phone");
 
   const nearbyListings = listings
     .map((listing) => {
