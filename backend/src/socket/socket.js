@@ -30,18 +30,48 @@ function parseCookies(cookieHeader = "") {
 }
 
 export function initSocket(httpServer) {
-  ioInstance = new Server(httpServer, {
+  // ioInstance = new Server(httpServer, {
+  //   cors: {
+  //     origin: (origin, callback) => {
+  //       if (!origin || allowedOrigins.includes(origin)) {
+  //         return callback(null, true);
+  //       }
+  //       return callback(new Error("Not allowed by Socket.IO CORS"));
+  //     },
+  //     credentials: true,
+  //   },
+  //   transports: ["websocket", "polling"],
+  // });
+
+
+
+ioInstance = new Server(httpServer, {
     cors: {
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
-          return callback(null, true);
-        }
-        return callback(new Error("Not allowed by Socket.IO CORS"));
-      },
-      credentials: true,
+        origin: (origin, callback) => {
+            if (origin && allowedOrigins.includes(origin)) {
+                return callback(null, true);
+            }
+
+            return callback(new Error("Not allowed by Socket.IO CORS"));
+        },
+        credentials: true,
     },
+
+    // Validate the origin for WebSocket and polling handshakes
+    allowRequest: (req, callback) => {
+        const origin = req.headers.origin;
+
+        if (origin && allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback("Not allowed by Socket.IO Origin");
+    },
+
     transports: ["websocket", "polling"],
-  });
+});
+
+
 
   // Authenticate every socket connection via HttpOnly accessToken cookie
   ioInstance.use(async (socket, next) => {
