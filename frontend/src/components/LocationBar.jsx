@@ -1,12 +1,11 @@
 import { MapPin, Navigation, Loader2 } from 'lucide-react'
-import { PRESET_LOCATIONS } from '../data/seedData'
 
 const RADIUS_CHIPS = [
   { label: '5 km', value: 5 },
   { label: '10 km', value: 10 },
   { label: '15 km', value: 15 },
   { label: '25 km', value: 25 },
-  { label: 'All Delhi NCR', value: 100 },
+  { label: 'All Locations', value: 100 },
 ]
 
 export default function LocationBar({
@@ -15,10 +14,11 @@ export default function LocationBar({
   isLocating,
   inRangeCount,
   totalCount,
-  onSelectPreset,
   onUseMyLocation,
   onChangeRadius,
 }) {
+  const hasLocation = activeLocation.lat != null && activeLocation.lng != null
+
   return (
     <section
       id="location-bar"
@@ -36,24 +36,12 @@ export default function LocationBar({
                 <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#6C665E]">
                   Your Neighborhood
                 </p>
-                <select
-                  value={activeLocation.id}
-                  onChange={(e) => {
-                    const found = PRESET_LOCATIONS.find((l) => l.id === e.target.value)
-                    if (found) onSelectPreset(found)
-                  }}
-                  aria-label="Select neighborhood location"
-                  className="mt-0.5 w-full max-w-full truncate bg-transparent pr-2 text-sm font-semibold text-[#171614] focus:outline-none cursor-pointer"
+                <p
+                  className="mt-0.5 truncate pr-2 text-sm font-semibold text-[#171614]"
+                  title={hasLocation ? activeLocation.fullAddress || activeLocation.area : activeLocation.area}
                 >
-                  {activeLocation.id === 'gps' && (
-                    <option value="gps">{activeLocation.area} (Live GPS)</option>
-                  )}
-                  {PRESET_LOCATIONS.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.area}, {loc.city}
-                    </option>
-                  ))}
-                </select>
+                  {activeLocation.area}
+                </p>
               </div>
             </div>
 
@@ -125,9 +113,11 @@ export default function LocationBar({
           <span>
             Showing <strong className="font-semibold text-[#171614]">{inRangeCount}</strong> of{' '}
             {totalCount} registered glasses{' '}
-            {radiusKm === 100
-              ? 'across all locations.'
-              : `within ${radiusKm} km of ${activeLocation.area}.`}
+            {!hasLocation
+              ? 'across all locations. Click "Use my location" to filter nearby.'
+              : radiusKm === 100
+                ? 'across all locations.'
+                : `within ${radiusKm} km of ${activeLocation.area}.`}
           </span>
           {radiusKm !== 100 && inRangeCount < totalCount && (
             <button

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SearchX, Plus, Loader2, Trash2, CheckCircle2 } from 'lucide-react'
-import { PRESET_LOCATIONS } from './data/seedData'
 import { calculateDistanceKm, formatDiopter, reverseGeocode } from './utils/geo'
 import { getCurrentUserApi, logoutUserApi, mapBackendUser } from './utils/authApi'
 import {
@@ -44,6 +43,15 @@ import Toast from './components/Toast'
 const STORAGE_KEYS = {
   saved: 'ew_saved_v1',
   theme: 'ew_theme_v1',
+}
+
+const DEFAULT_LOCATION = {
+  id: 'default',
+  area: 'Neighborhood Glasses Location',
+  city: '',
+  lat: null,
+  lng: null,
+  isDefault: true,
 }
 
 function loadJson(key, fallback) {
@@ -102,9 +110,9 @@ export default function App() {
   const [onlineUserIds, setOnlineUserIds] = useState(() => new Set())
   const [typingByChat, setTypingByChat] = useState({})
 
-  // Location & filters (defaults to 15 km range around Connaught Place)
-  const [activeLocation, setActiveLocation] = useState(PRESET_LOCATIONS[0])
-  const [radiusKm, setRadiusKm] = useState(15)
+  // Location & filters (default shows all listings until user clicks "Use my location")
+  const [activeLocation, setActiveLocation] = useState(DEFAULT_LOCATION)
+  const [radiusKm, setRadiusKm] = useState(100)
   const [isLocating, setIsLocating] = useState(false)
   const [category, setCategory] = useState('all')
   const [intent, setIntent] = useState('all')
@@ -606,23 +614,30 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
   }
 
-  // Enrich listings with real Haversine distance from activeLocation
+  // Enrich listings with real Haversine distance when user has selected GPS location
+  const hasLocation = activeLocation.lat != null && activeLocation.lng != null
+
   const listingsWithDistance = useMemo(() => {
     return listings.map((item) => ({
       item,
-      distanceKm: calculateDistanceKm(
-        activeLocation.lat,
-        activeLocation.lng,
-        item.location?.lat ?? 0,
-        item.location?.lng ?? 0
-      ),
+      distanceKm:
+        hasLocation && item.location?.lat != null && item.location?.lng != null
+          ? calculateDistanceKm(
+              activeLocation.lat,
+              activeLocation.lng,
+              item.location.lat,
+              item.location.lng
+            )
+          : null,
     }))
-  }, [listings, activeLocation])
+  }, [listings, activeLocation, hasLocation])
 
   const inRangeListings = useMemo(() => {
-    if (radiusKm === 100) return listingsWithDistance
-    return listingsWithDistance.filter((entry) => entry.distanceKm <= radiusKm)
-  }, [listingsWithDistance, radiusKm])
+    if (!hasLocation || radiusKm === 100) return listingsWithDistance
+    return listingsWithDistance.filter(
+      (entry) => entry.distanceKm != null && entry.distanceKm <= radiusKm
+    )
+  }, [listingsWithDistance, radiusKm, hasLocation])
 
   // Apply category, intent, search, and sort
   const filteredListings = useMemo(() => {
@@ -642,7 +657,14 @@ export default function App() {
     })
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'nearest') return a.distanceKm - b.distanceKm
+      if (sortBy === 'nearest') {
+        if (a.distanceKm == null && b.distanceKm == null) {
+          return new Date(b.item.createdAt) - new Date(a.item.createdAt)
+        }
+        if (a.distanceKm == null) return 1
+        if (b.distanceKm == null) return -1
+        return a.distanceKm - b.distanceKm
+      }
       if (sortBy === 'newest') return new Date(b.item.createdAt) - new Date(a.item.createdAt)
       if (sortBy === 'price-low') return a.item.price - b.item.price
       if (sortBy === 'price-high') return b.item.price - a.item.price
@@ -751,14 +773,14 @@ export default function App() {
   }, [selectedListingId, selectedListingDetail, listings, myListings])
 
   const selectedDistanceKm = useMemo(() => {
-    if (!selectedListing?.location) return null
+    if (!hasLocation || !selectedListing?.location) return null
     return calculateDistanceKm(
       activeLocation.lat,
       activeLocation.lng,
       selectedListing.location.lat,
       selectedListing.location.lng
     )
-  }, [selectedListing, activeLocation])
+  }, [selectedListing, activeLocation, hasLocation])
 
   const savedListings = useMemo(() => {
     const map = new Map()
@@ -823,14 +845,14 @@ export default function App() {
   const isPartnerTyping = activeChatId ? Boolean(typingByChat[activeChatId]) : false
 
   const activeChatDistanceKm = useMemo(() => {
-    if (!activeChatListing?.location) return null
+    if (!hasLocation || !activeChatListing?.location) return null
     return calculateDistanceKm(
       activeLocation.lat,
       activeLocation.lng,
       activeChatListing.location.lat,
       activeChatListing.location.lng
     )
-  }, [activeChatListing, activeLocation])
+  }, [activeChatListing, activeLocation, hasLocation])
 
   const hasActiveFilters =
     category !== 'all' || intent !== 'all' || searchQuery.trim() !== '' || sortBy !== 'nearest'
@@ -1050,6 +1072,7 @@ export default function App() {
           fullAddress: place.fullAddress,
           lat,
           lng,
+          isDefault: false,
         })
         setRadiusKm(15)
         setIsLocating(false)
@@ -1580,12 +1603,13 @@ export default function App() {
               isLocating={isLocating}
               inRangeCount={inRangeListings.length}
               totalCount={listings.length}
-              onSelectPreset={(loc) => {
-                setActiveLocation(loc)
-                showToast(`Location updated to ${loc.area}.`)
-              }}
               onUseMyLocation={handleUseMyLocation}
-              onChangeRadius={setRadiusKm}
+              onChangeRadius={(nextRadius) => {
+                setRadiusKm(nextRadius)
+                if (!hasLocation && nextRadius !== 100) {
+                  showToast('Click "Use my location" to filter glasses by distance.', 'info')
+                }
+              }}
             />
 
             <FilterBar
@@ -1654,7 +1678,7 @@ export default function App() {
                   </h3>
                   <p className="mx-auto mt-1.5 max-w-md text-sm text-[#6C665E]">
                     Try expanding your search radius beyond {radiusKm} km, clearing filters, or be the
-                    first in {activeLocation.area} to list a pair.
+                    first {hasLocation ? `in ${activeLocation.area} ` : ''}to list a pair.
                   </p>
                   <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                     {radiusKm !== 100 && (

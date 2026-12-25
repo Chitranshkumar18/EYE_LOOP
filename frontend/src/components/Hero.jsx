@@ -18,28 +18,32 @@ export default function Hero({
   const [hoveredId, setHoveredId] = useState(null)
 
   const displayRadius = radiusKm === 100 ? 25 : Math.max(radiusKm, 5)
+  const hasLocation = activeLocation.lat != null && activeLocation.lng != null
 
   const plotted = useMemo(() => {
     return listingsWithDistance.map((entry, idx) => {
-      const bearing = calculateBearing(
-        activeLocation.lat,
-        activeLocation.lng,
-        entry.item.location.lat,
-        entry.item.location.lng
-      )
-      const angleDeg = bearing + ((idx % 3) - 1) * 10
+      const hasCoords = hasLocation && entry.distanceKm != null
+      const bearing = hasCoords
+        ? calculateBearing(
+            activeLocation.lat,
+            activeLocation.lng,
+            entry.item.location.lat,
+            entry.item.location.lng
+          )
+        : (idx * 137.5) % 360
+      const angleDeg = hasCoords ? bearing + ((idx % 3) - 1) * 10 : bearing
       const angleRad = ((angleDeg - 90) * Math.PI) / 180
-      const rawRatio = entry.distanceKm / displayRadius
-      const clampedRatio = entry.distanceKm === 0 ? 0.1 : Math.min(rawRatio, 0.96)
+      const rawRatio = hasCoords ? entry.distanceKm / displayRadius : 0.35 + ((idx % 4) * 0.14)
+      const clampedRatio = hasCoords && entry.distanceKm === 0 ? 0.1 : Math.min(rawRatio, 0.96)
       const rPct = clampedRatio * 44
       return {
         ...entry,
         xPct: 50 + Math.cos(angleRad) * rPct,
         yPct: 50 + Math.sin(angleRad) * rPct,
-        inRange: radiusKm === 100 ? true : entry.distanceKm <= radiusKm,
+        inRange: !hasLocation || radiusKm === 100 ? true : entry.distanceKm <= radiusKm,
       }
     })
-  }, [listingsWithDistance, activeLocation, displayRadius, radiusKm])
+  }, [listingsWithDistance, activeLocation, displayRadius, radiusKm, hasLocation])
 
   const activeEntry =
     plotted.find((p) => p.item.id === hoveredId) || plotted.find((p) => p.inRange)
@@ -65,8 +69,19 @@ export default function Hero({
             <div className="inline-flex items-center gap-2 rounded-full border border-[#DFD8CB] bg-white/80 px-3.5 py-1.5 text-xs font-medium text-[#3C3833] backdrop-blur-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-[#22443A]" />
               <span>
-                {nearbyCount} pairs available within {radiusKm === 100 ? 'your city' : `${radiusKm} km`} of{' '}
-                <strong className="font-semibold text-[#171614]">{activeLocation.area}</strong>
+                {hasLocation
+                  ? (
+                    <>
+                      {nearbyCount} pairs available within {radiusKm === 100 ? 'all locations' : `${radiusKm} km`} of{' '}
+                      <strong className="font-semibold text-[#171614]">{activeLocation.area}</strong>
+                    </>
+                  )
+                  : (
+                    <>
+                      {nearbyCount} pairs available ·{' '}
+                      <strong className="font-semibold text-[#171614]">{activeLocation.area}</strong>
+                    </>
+                  )}
               </span>
             </div>
 
@@ -153,9 +168,18 @@ export default function Hero({
                 <span className="italic text-[#A4CEBE]">right around you.</span>
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-[#C2BCB2] sm:text-sm">
-                Every pin is placed by real Haversine distance from{' '}
-                <span className="font-medium text-white">{activeLocation.area}</span>. Click any
-                dot to inspect its full prescription or style details.
+                {hasLocation ? (
+                  <>
+                    Every pin is placed by real Haversine distance from{' '}
+                    <span className="font-medium text-white">{activeLocation.area}</span>. Click any
+                    dot to inspect its full prescription or style details.
+                  </>
+                ) : (
+                  <>
+                    Tap the location icon to plot eyewear by real distance from you. Click any dot
+                    to inspect its full prescription or style details.
+                  </>
+                )}
               </p>
 
               {/* Legend */}

@@ -132,7 +132,9 @@ export default function Navbar({
             title="Change location & distance radius"
           >
             <MapPin className="h-3.5 w-3.5 text-[#22443A]" />
-            <span className="max-w-[115px] truncate">{activeLocation.area}</span>
+            <span className="max-w-[115px] truncate">
+              {activeLocation.isDefault ? 'All Locations' : activeLocation.area}
+            </span>
             <span className="text-[#B8B0A3]">·</span>
             <span className="font-mono text-[11px] text-[#22443A]">
               {radiusKm === 100 ? 'All' : `${radiusKm} km`}
@@ -325,7 +327,9 @@ export default function Navbar({
               className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[#22443A] hover:bg-[#EFECE5]"
             >
               <MapPin className="h-4 w-4" />
-              {activeLocation.area} · Within {radiusKm === 100 ? 'All' : `${radiusKm} km`}
+              {activeLocation.isDefault
+                ? activeLocation.area
+                : `${activeLocation.area} · Within ${radiusKm === 100 ? 'All' : `${radiusKm} km`}`}
             </button>
             <button
               type="button"

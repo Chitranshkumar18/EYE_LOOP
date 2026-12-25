@@ -15,30 +15,34 @@ export default function RadarPreview({
   const [hoveredId, setHoveredId] = useState(null)
 
   const displayRadius = radiusKm === 100 ? 25 : Math.max(radiusKm, 5)
+  const hasLocation = activeLocation.lat != null && activeLocation.lng != null
 
   const plotted = useMemo(() => {
     return listingsWithDistance.map((entry, idx) => {
-      const bearing = calculateBearing(
-        activeLocation.lat,
-        activeLocation.lng,
-        entry.item.location.lat,
-        entry.item.location.lng
-      )
+      const hasCoords = hasLocation && entry.distanceKm != null
+      const bearing = hasCoords
+        ? calculateBearing(
+            activeLocation.lat,
+            activeLocation.lng,
+            entry.item.location.lat,
+            entry.item.location.lng
+          )
+        : (idx * 137.5) % 360
       // Spread pins at identical neighborhood slightly so none overlap
-      const angleDeg = bearing + (idx % 3 - 1) * 10
+      const angleDeg = hasCoords ? bearing + (idx % 3 - 1) * 10 : bearing
       const angleRad = ((angleDeg - 90) * Math.PI) / 180
-      const rawRatio = entry.distanceKm / displayRadius
-      const clampedRatio = entry.distanceKm === 0 ? 0.1 : Math.min(rawRatio, 0.96)
+      const rawRatio = hasCoords ? entry.distanceKm / displayRadius : 0.35 + ((idx % 4) * 0.14)
+      const clampedRatio = hasCoords && entry.distanceKm === 0 ? 0.1 : Math.min(rawRatio, 0.96)
       // Map radius [0..1] to percentage [0..44%] from center
       const rPct = clampedRatio * 44
       return {
         ...entry,
         xPct: 50 + Math.cos(angleRad) * rPct,
         yPct: 50 + Math.sin(angleRad) * rPct,
-        inRange: radiusKm === 100 ? true : entry.distanceKm <= radiusKm,
+        inRange: !hasLocation || radiusKm === 100 ? true : entry.distanceKm <= radiusKm,
       }
     })
-  }, [listingsWithDistance, activeLocation, displayRadius, radiusKm])
+  }, [listingsWithDistance, activeLocation, displayRadius, radiusKm, hasLocation])
 
   const activeEntry = plotted.find((p) => p.item.id === hoveredId) || plotted.find((p) => p.inRange)
 
@@ -60,9 +64,18 @@ export default function RadarPreview({
               <span className="italic text-[#A4CEBE]">right around you.</span>
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#C2BCB2]">
-              Every pin is placed by real Haversine distance from{' '}
-              <span className="font-medium text-white">{activeLocation.area}</span>. Click any dot
-              to inspect its full prescription or style details.
+              {hasLocation ? (
+                <>
+                  Every pin is placed by real Haversine distance from{' '}
+                  <span className="font-medium text-white">{activeLocation.area}</span>. Click any dot
+                  to inspect its full prescription or style details.
+                </>
+              ) : (
+                <>
+                  Use your location to plot registered glasses by real Haversine distance around
+                  you. Click any dot to inspect its full prescription or style details.
+                </>
+              )}
             </p>
 
             {/* Legend */}
