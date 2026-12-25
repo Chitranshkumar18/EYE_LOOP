@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SearchX, Plus, Loader2, Trash2 } from 'lucide-react'
+import { SearchX, Plus, Loader2, Trash2, CheckCircle2 } from 'lucide-react'
 import { PRESET_LOCATIONS } from './data/seedData'
 import { calculateDistanceKm, formatDiopter, reverseGeocode } from './utils/geo'
 import { getCurrentUserApi, logoutUserApi, mapBackendUser } from './utils/authApi'
@@ -20,6 +20,7 @@ import {
   markMessagesReadApi,
   deleteMessageApi,
 } from './utils/chatApi'
+import { getMyOrdersApi, markListingSoldApi } from './utils/orderApi'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import LocationBar from './components/LocationBar'
@@ -38,7 +39,6 @@ import Toast from './components/Toast'
 
 const STORAGE_KEYS = {
   saved: 'ew_saved_v1',
-  orders: 'ew_orders_v1',
   theme: 'ew_theme_v1',
 }
 
@@ -77,7 +77,7 @@ export default function App() {
 
   // Local preferences / unrelated persisted state
   const [savedIds, setSavedIds] = useState([])
-  const [orders] = useState(() => loadJson(STORAGE_KEYS.orders, []))
+  const [orders, setOrders] = useState([])
   const [theme, setTheme] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEYS.theme) === 'dark' ? 'dark' : 'light'
@@ -112,6 +112,8 @@ export default function App() {
   const [editingListing, setEditingListing] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [isDeletingListing, setIsDeletingListing] = useState(false)
+  const [soldTarget, setSoldTarget] = useState(null)
+  const [isMarkingSold, setIsMarkingSold] = useState(false)
   const [activityDrawer, setActivityDrawer] = useState({ open: false, tab: 'saved' })
   const [chatsDrawerOpen, setChatsDrawerOpen] = useState(false)
   const [profileView, setProfileView] = useState({ open: false, tab: 'listings' })
@@ -147,7 +149,9 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return
-      if (deleteTarget) {
+      if (soldTarget) {
+        if (!isMarkingSold) setSoldTarget(null)
+      } else if (deleteTarget) {
         if (!isDeletingListing) setDeleteTarget(null)
       } else if (authModal.open) {
         setAuthModal({ open: false, mode: 'login', reason: '' })
@@ -169,6 +173,8 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
+    soldTarget,
+    isMarkingSold,
     deleteTarget,
     isDeletingListing,
     authModal.open,
@@ -257,6 +263,25 @@ export default function App() {
     fetchMyListings()
   }, [fetchMyListings])
 
+  // Fetch logged-in user's orders from MongoDB
+  const fetchMyOrders = useCallback(async () => {
+    if (!user?.id) {
+      setOrders([])
+      return
+    }
+
+    try {
+      const data = await getMyOrdersApi()
+      setOrders(data)
+    } catch (error) {
+      console.error('Fetch orders error:', error)
+    }
+  }, [user?.id])
+
+  useEffect(() => {
+    fetchMyOrders()
+  }, [fetchMyOrders])
+
   // Fetch logged-in user's conversations from backend
   const fetchMyChats = useCallback(async () => {
     if (!user?.id) {
@@ -324,10 +349,6 @@ export default function App() {
     const userSaved = loadJson(`${STORAGE_KEYS.saved}_${user.id}`, [])
     setSavedIds(Array.isArray(userSaved) ? userSaved : [])
   }, [user?.id])
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders))
-  }, [orders])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -446,7 +467,7 @@ export default function App() {
   }, [listings, myListings, savedIds])
 
   const myOrders = useMemo(
-    () => (user ? orders.filter((o) => o.buyerName === user.name) : []),
+    () => (user ? orders : []),
     [orders, user]
   )
 
@@ -774,12 +795,14 @@ export default function App() {
     handleCloseChat()
     setUser(null)
     setSavedIds([])
+    setOrders([])
     setChats([])
     setMyListings([])
     setPendingAction(null)
     setUploadOpen(false)
     setEditingListing(null)
     setDeleteTarget(null)
+    setSoldTarget(null)
     setChatsDrawerOpen(false)
     setActivityDrawer((prev) => ({ ...prev, open: false }))
     setProfileView({ open: false, tab: 'listings' })
@@ -811,6 +834,7 @@ export default function App() {
     }
     fetchMyListings()
     fetchMyChats()
+    fetchMyOrders()
     setProfileView({ open: true, tab })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -945,6 +969,50 @@ export default function App() {
     }
   }
 
+  const handleMarkSold = (item) => {
+    if (!item?.id || item.status !== 'available') return
+    setSoldTarget(item)
+  }
+
+  const handleConfirmMarkSold = async () => {
+    const id = soldTarget?.id
+    if (!id || isMarkingSold) return
+
+    setIsMarkingSold(true)
+    try {
+      const { order, listingId } = await markListingSoldApi(id)
+      const removedId = listingId || id
+
+      setListings((prev) => prev.filter((item) => item.id !== removedId))
+      setMyListings((prev) => prev.filter((item) => item.id !== removedId))
+      setSavedIds((prev) => {
+        const next = prev.filter((itemId) => itemId !== removedId)
+        if (user?.id) {
+          try {
+            localStorage.setItem(`${STORAGE_KEYS.saved}_${user.id}`, JSON.stringify(next))
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        return next
+      })
+      if (order) {
+        setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)])
+      }
+      if (selectedListingId === removedId) {
+        setSelectedListingId(null)
+        setSelectedListingDetail(null)
+      }
+      setSoldTarget(null)
+      showToast('Item marked as sold and moved to Order History!')
+    } catch (error) {
+      console.error('Mark sold error:', error)
+      showToast(error?.message || 'Could not mark listing as sold', 'error')
+    } finally {
+      setIsMarkingSold(false)
+    }
+  }
+
   const handleDeleteListing = (id) => {
     const item =
       myListings.find((entry) => entry.id === id) ||
@@ -1025,6 +1093,7 @@ export default function App() {
             onOpenUpload={handleOpenUpload}
             onEditListing={handleEditListing}
             onDeleteListing={handleDeleteListing}
+            onMarkSold={handleMarkSold}
             onSelectListing={handleSelectListing}
             onToggleSave={handleToggleSave}
             onOpenChat={handleOpenExistingChat}
@@ -1266,6 +1335,59 @@ export default function App() {
         onToggleSave={handleToggleSave}
         onOpenUpload={handleOpenUpload}
       />
+
+      {soldTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#171614]/55 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!isMarkingSold) setSoldTarget(null)
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="mark-sold-title"
+            onClick={(e) => e.stopPropagation()}
+            className="animate-modal-in w-full max-w-sm overflow-clip rounded-[24px] border border-[#E6E1D8] bg-[#FAF8F5] p-6 text-center shadow-2xl"
+          >
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FBF3E8] text-[#8A5420]">
+              <CheckCircle2 className="h-5 w-5" />
+            </span>
+            <h3
+              id="mark-sold-title"
+              className="mt-4 font-display text-2xl text-[#171614]"
+            >
+              Mark as Sold Out?
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-[#6C665E]">
+              <strong className="font-semibold text-[#171614]">
+                {soldTarget.company ? `${soldTarget.company} · ` : ''}
+                {soldTarget.title}
+              </strong>{' '}
+              will be removed from your listings and saved to your Order History.
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isMarkingSold}
+                onClick={() => setSoldTarget(null)}
+                className="h-11 rounded-full border border-[#D8D1C4] bg-white text-sm font-medium text-[#171614] transition hover:bg-[#F3F0EA] disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isMarkingSold}
+                onClick={handleConfirmMarkSold}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#22443A] text-sm font-medium text-white transition hover:bg-[#18322B] disabled:opacity-60 cursor-pointer"
+              >
+                {isMarkingSold && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isMarkingSold ? 'Updating…' : 'Confirm Sold'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {deleteTarget && (
         <div

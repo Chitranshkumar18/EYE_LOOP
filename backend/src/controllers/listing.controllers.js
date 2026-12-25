@@ -89,6 +89,7 @@ const {
   location,
   frameStyle,
   saleType,
+  status,
 } = body;
 
   
@@ -130,6 +131,13 @@ if (saleType !== undefined && category !== "fashion") {
 
   if (condition !== undefined) {
     data.condition = formatCondition(condition);
+  }
+
+  if (isUpdate && status !== undefined) {
+    if (!["available", "reserved", "sold", "exchanged", "donated"].includes(status)) {
+      throw new ApiError(400, "Invalid listing status");
+    }
+    data.status = status;
   }
 
   if (price !== undefined) {

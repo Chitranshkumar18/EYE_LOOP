@@ -37,6 +37,7 @@ export default function UserProfileView({
   onOpenUpload,
   onEditListing,
   onDeleteListing,
+  onMarkSold,
   onSelectListing,
   onToggleSave,
   onOpenChat,
@@ -400,8 +401,14 @@ export default function UserProfileView({
                         <span className="font-semibold uppercase tracking-[0.1em] text-[#6C665E]">
                           {item.company}
                         </span>
-                        <span className="rounded-full bg-[#EEF3F1] px-2 py-0.5 text-[10px] font-medium capitalize text-[#22443A]">
-                          {item.status}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${
+                            item.status === 'sold'
+                              ? 'bg-[#FBF1F1] text-[#8C3B3B]'
+                              : 'bg-[#EEF3F1] text-[#22443A]'
+                          }`}
+                        >
+                          {item.status === 'sold' ? 'Sold Out' : item.status}
                         </span>
                       </div>
                       <h3 className="mt-1 font-sans text-[15px] font-semibold text-[#171614]">
@@ -436,6 +443,20 @@ export default function UserProfileView({
                             {formatPrice(item.price, item.intent)}
                           </span>
                           <div className="flex items-center gap-1.5">
+                            {item.status === 'available' ? (
+                              <button
+                                type="button"
+                                onClick={() => onMarkSold?.(item)}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#EAD2B5] bg-[#FBF3E8] px-3 py-1.5 text-xs font-medium text-[#8A5420] transition hover:bg-[#F5E6D0] cursor-pointer"
+                              >
+                                <CheckCircle2 className="h-3 w-3" />
+                                Sold
+                              </button>
+                            ) : item.status === 'sold' ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#E6E1D8] bg-[#FBF1F1] px-3 py-1.5 text-xs font-medium text-[#8C3B3B]">
+                                Sold Out
+                              </span>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => onEditListing(item)}
@@ -546,35 +567,58 @@ export default function UserProfileView({
             <EmptyPanel
               icon={ShoppingBag}
               title="No order history yet"
-              description="When you buy, exchange, or request a donation, your order history will appear here."
+              description="When you mark an item as sold, buy, exchange, or request a donation, it will appear here."
               actionLabel="Explore Nearby Glasses"
               onAction={onBack}
             />
           ) : (
             <div className="space-y-3.5">
-              {/* Past recorded orders */}
               {orders.map((order) => (
                 <div
                   key={order.id}
-                  className="flex flex-col justify-between gap-3 rounded-[22px] border border-[#E6E1D8] bg-white p-4 sm:flex-row sm:items-center sm:p-5"
+                  className="flex flex-col gap-4 rounded-[22px] border border-[#E6E1D8] bg-white p-4 sm:flex-row sm:items-center sm:p-5"
                 >
+                  {(order.imageUrl || order.frameStyle) && (
+                    <EyewearArt
+                      frameStyle={order.frameStyle}
+                      imageUrl={order.imageUrl}
+                      alt={order.title}
+                      className="h-20 w-full shrink-0 rounded-xl sm:w-28"
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-[#FBF3E8] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#A66E38]">
-                        {order.intent === 'donate'
-                          ? 'Donation Requested'
-                          : order.intent === 'exchange'
-                            ? 'Exchange Proposed'
-                            : 'Order Placed'}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                          order.status === 'sold'
+                            ? 'bg-[#FBF1F1] text-[#8C3B3B]'
+                            : 'bg-[#FBF3E8] text-[#A66E38]'
+                        }`}
+                      >
+                        {order.status === 'sold'
+                          ? 'Sold Out'
+                          : order.status === 'donated'
+                            ? 'Donated'
+                            : order.status === 'exchanged'
+                              ? 'Exchanged'
+                              : order.intent === 'donate'
+                                ? 'Donation Requested'
+                                : order.intent === 'exchange'
+                                  ? 'Exchange Proposed'
+                                  : 'Order Placed'}
                       </span>
                       <span className="text-[11px] text-[#8C857B]">
-                        {formatDate(order.createdAt)}
+                        {formatDate(order.soldAt || order.createdAt)}
                       </span>
                     </div>
-                    <h3 className="mt-1.5 text-base font-semibold text-[#171614]">{order.title}</h3>
+                    <h3 className="mt-1.5 truncate text-base font-semibold text-[#171614]">
+                      {order.title}
+                    </h3>
                     <p className="text-xs text-[#6C665E]">
-                      {order.company} · Seller: {order.sellerName} · {order.area} ·{' '}
-                      {order.fulfillment === 'pickup' ? 'Local Meetup' : 'Local Courier'}
+                      {order.company}
+                      {order.condition ? ` · ${order.condition}` : ''}
+                      {order.area ? ` · ${order.area}` : ''}
+                      {order.sellerName ? ` · Seller: ${order.sellerName}` : ''}
                     </p>
                     {order.note && (
                       <p className="mt-2 rounded-lg bg-[#FAF8F5] px-3 py-1.5 text-xs text-[#4F4A43]">

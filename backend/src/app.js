@@ -1,6 +1,7 @@
 import express from "express";
 import listingRoutes from "./routes/listing.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
+import orderRoutes from "./routes/order.routes.js";
 import cors from "cors";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
@@ -40,6 +41,7 @@ app.get("/", (req, res) => {
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/listings", listingRoutes);
 app.use("/api/v1/chats", chatRoutes);
+app.use("/api/v1/orders", orderRoutes);
 
 // Central error-handling middleware
 app.use((err, req, res, next) => {
