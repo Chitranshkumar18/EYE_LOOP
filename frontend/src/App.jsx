@@ -22,6 +22,7 @@ import {
 } from './utils/chatApi'
 import { getMyOrdersApi, markListingSoldApi } from './utils/orderApi'
 import { updateProfileImageApi, updateUserProfileApi } from './utils/userApi'
+import { getSavedListingsApi, toggleSavedListingApi } from './utils/saveApi'
 import { connectSocket, disconnectSocket, getSocket } from './utils/socketClient'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
@@ -77,8 +78,9 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
 
-  // Local preferences / unrelated persisted state
+  // Backend-backed saved items & local theme preference
   const [savedIds, setSavedIds] = useState([])
+  const [savedItemsDb, setSavedItemsDb] = useState([])
   const [orders, setOrders] = useState([])
   const [theme, setTheme] = useState(() => {
     try {
@@ -556,22 +558,35 @@ export default function App() {
     }
   }, [activeChatId, user?.id])
 
-  // Load saved items scoped strictly to the logged-in user
-  useEffect(() => {
+  // Fetch logged-in user's saved listings from MongoDB
+  const fetchSavedListings = useCallback(async () => {
     try {
       localStorage.removeItem(STORAGE_KEYS.saved)
+      if (user?.id) {
+        localStorage.removeItem(`${STORAGE_KEYS.saved}_${user.id}`)
+      }
     } catch {
       // Ignore storage errors
     }
 
     if (!user?.id) {
       setSavedIds([])
+      setSavedItemsDb([])
       return
     }
 
-    const userSaved = loadJson(`${STORAGE_KEYS.saved}_${user.id}`, [])
-    setSavedIds(Array.isArray(userSaved) ? userSaved : [])
+    try {
+      const data = await getSavedListingsApi()
+      setSavedItemsDb(data)
+      setSavedIds(data.map((item) => item.id))
+    } catch (error) {
+      console.error('Fetch saved listings error:', error)
+    }
   }, [user?.id])
+
+  useEffect(() => {
+    fetchSavedListings()
+  }, [fetchSavedListings])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -683,11 +698,11 @@ export default function App() {
 
   const savedListings = useMemo(() => {
     const map = new Map()
-    for (const item of [...listings, ...myListings]) {
+    for (const item of [...savedItemsDb, ...listings, ...myListings]) {
       map.set(item.id, item)
     }
     return savedIds.map((id) => map.get(id)).filter(Boolean)
-  }, [listings, myListings, savedIds])
+  }, [savedItemsDb, listings, myListings, savedIds])
 
   const myOrders = useMemo(
     () => (user ? orders : []),
@@ -1079,6 +1094,7 @@ export default function App() {
     setTypingByChat({})
     setUser(null)
     setSavedIds([])
+    setSavedItemsDb([])
     setOrders([])
     setChats([])
     setMyListings([])
@@ -1205,7 +1221,7 @@ export default function App() {
     }
   }
 
-  const handleToggleSave = (id) => {
+  const handleToggleSave = async (id) => {
     if (!user?.id) {
       setAuthModal({
         open: true,
@@ -1215,20 +1231,47 @@ export default function App() {
       return
     }
 
-    setSavedIds((prev) => {
-      const exists = prev.includes(id)
-      const next = exists ? prev.filter((x) => x !== id) : [...prev, id]
-      try {
-        localStorage.setItem(`${STORAGE_KEYS.saved}_${user.id}`, JSON.stringify(next))
-      } catch {
-        // Ignore storage errors
+    const wasSaved = savedIds.includes(id)
+
+    // Optimistic UI update
+    setSavedIds((prev) =>
+      wasSaved ? prev.filter((x) => x !== id) : [...prev, id]
+    )
+    if (wasSaved) {
+      setSavedItemsDb((prev) => prev.filter((item) => item.id !== id))
+    } else {
+      const targetItem =
+        listings.find((item) => item.id === id) ||
+        myListings.find((item) => item.id === id)
+      if (targetItem) {
+        setSavedItemsDb((prev) =>
+          prev.some((item) => item.id === id) ? prev : [targetItem, ...prev]
+        )
+      }
+    }
+
+    try {
+      const result = await toggleSavedListingApi(id)
+      const nowSaved = Boolean(result?.isSaved)
+      setSavedIds((prev) => {
+        const has = prev.includes(id)
+        if (nowSaved && !has) return [...prev, id]
+        if (!nowSaved && has) return prev.filter((x) => x !== id)
+        return prev
+      })
+      if (!nowSaved) {
+        setSavedItemsDb((prev) => prev.filter((item) => item.id !== id))
       }
       showToast(
-        exists ? 'Removed from saved frames.' : 'Saved to your shortlist.',
-        exists ? 'info' : 'success'
+        nowSaved ? 'Saved to your shortlist.' : 'Removed from saved frames.',
+        nowSaved ? 'success' : 'info'
       )
-      return next
-    })
+    } catch (error) {
+      // Revert optimistic state on failure
+      console.error('Toggle save error:', error)
+      fetchSavedListings()
+      showToast(error?.message || 'Could not update saved frames', 'error')
+    }
   }
 
   const handleEditListing = (item) => {
@@ -1320,17 +1363,8 @@ export default function App() {
 
       setListings((prev) => prev.filter((item) => item.id !== removedId))
       setMyListings((prev) => prev.filter((item) => item.id !== removedId))
-      setSavedIds((prev) => {
-        const next = prev.filter((itemId) => itemId !== removedId)
-        if (user?.id) {
-          try {
-            localStorage.setItem(`${STORAGE_KEYS.saved}_${user.id}`, JSON.stringify(next))
-          } catch {
-            // Ignore storage errors
-          }
-        }
-        return next
-      })
+      setSavedIds((prev) => prev.filter((itemId) => itemId !== removedId))
+      setSavedItemsDb((prev) => prev.filter((item) => item.id !== removedId))
       if (order) {
         setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)])
       }
@@ -1365,17 +1399,8 @@ export default function App() {
       await deleteListingApi(id)
       setListings((prev) => prev.filter((item) => item.id !== id))
       setMyListings((prev) => prev.filter((item) => item.id !== id))
-      setSavedIds((prev) => {
-        const next = prev.filter((itemId) => itemId !== id)
-        if (user?.id) {
-          try {
-            localStorage.setItem(`${STORAGE_KEYS.saved}_${user.id}`, JSON.stringify(next))
-          } catch {
-            // Ignore storage errors
-          }
-        }
-        return next
-      })
+      setSavedIds((prev) => prev.filter((itemId) => itemId !== id))
+      setSavedItemsDb((prev) => prev.filter((item) => item.id !== id))
       if (selectedListingId === id) {
         setSelectedListingId(null)
         setSelectedListingDetail(null)
