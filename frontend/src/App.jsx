@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SearchX, Plus, Loader2 } from 'lucide-react'
+import { SearchX, Plus, Loader2, Trash2 } from 'lucide-react'
 import { PRESET_LOCATIONS } from './data/seedData'
 import { calculateDistanceKm, formatDiopter, reverseGeocode } from './utils/geo'
 import { getCurrentUserApi, logoutUserApi, mapBackendUser } from './utils/authApi'
@@ -109,6 +109,8 @@ export default function App() {
   const [authModal, setAuthModal] = useState({ open: false, mode: 'login', reason: '' })
   const [uploadOpen, setUploadOpen] = useState(false)
   const [editingListing, setEditingListing] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [isDeletingListing, setIsDeletingListing] = useState(false)
   const [activityDrawer, setActivityDrawer] = useState({ open: false, tab: 'saved' })
   const [profileView, setProfileView] = useState({ open: false, tab: 'listings' })
   const [pendingAction, setPendingAction] = useState(null)
@@ -143,7 +145,9 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return
-      if (authModal.open) {
+      if (deleteTarget) {
+        if (!isDeletingListing) setDeleteTarget(null)
+      } else if (authModal.open) {
         setAuthModal({ open: false, mode: 'login', reason: '' })
         setPendingAction(null)
       } else if (uploadOpen) {
@@ -161,6 +165,8 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
+    deleteTarget,
+    isDeletingListing,
     authModal.open,
     uploadOpen,
     activeChatListing,
@@ -759,6 +765,7 @@ export default function App() {
     setPendingAction(null)
     setUploadOpen(false)
     setEditingListing(null)
+    setDeleteTarget(null)
     setActivityDrawer((prev) => ({ ...prev, open: false }))
     setProfileView({ open: false, tab: 'listings' })
     showToast('You have signed out.', 'info')
@@ -909,7 +916,19 @@ export default function App() {
     }
   }
 
-  const handleDeleteListing = async (id) => {
+  const handleDeleteListing = (id) => {
+    const item =
+      myListings.find((entry) => entry.id === id) ||
+      listings.find((entry) => entry.id === id) ||
+      { id }
+    setDeleteTarget(item)
+  }
+
+  const handleConfirmDeleteListing = async () => {
+    const id = deleteTarget?.id
+    if (!id || isDeletingListing) return
+
+    setIsDeletingListing(true)
     try {
       await deleteListingApi(id)
       setListings((prev) => prev.filter((item) => item.id !== id))
@@ -929,10 +948,13 @@ export default function App() {
         setSelectedListingId(null)
         setSelectedListingDetail(null)
       }
+      setDeleteTarget(null)
       showToast('Listing deleted successfully.', 'info')
     } catch (error) {
       console.error('Delete listing error:', error)
       showToast(error?.message || 'Could not delete listing', 'error')
+    } finally {
+      setIsDeletingListing(false)
     }
   }
 
@@ -1204,6 +1226,66 @@ export default function App() {
         onToggleSave={handleToggleSave}
         onOpenUpload={handleOpenUpload}
       />
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#171614]/55 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!isDeletingListing) setDeleteTarget(null)
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-listing-title"
+            onClick={(e) => e.stopPropagation()}
+            className="animate-modal-in w-full max-w-sm overflow-clip rounded-[24px] border border-[#E6E1D8] bg-[#FAF8F5] p-6 text-center shadow-2xl"
+          >
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FBF1F1] text-[#8C3B3B]">
+              <Trash2 className="h-5 w-5" />
+            </span>
+            <h3
+              id="delete-listing-title"
+              className="mt-4 font-display text-2xl text-[#171614]"
+            >
+              Delete this listing?
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-[#6C665E]">
+              {deleteTarget.title ? (
+                <>
+                  Are you sure you want to permanently delete{' '}
+                  <strong className="font-semibold text-[#171614]">
+                    {deleteTarget.company ? `${deleteTarget.company} · ` : ''}
+                    {deleteTarget.title}
+                  </strong>
+                  ? This action cannot be undone.
+                </>
+              ) : (
+                'Are you sure you want to permanently delete this listing? This action cannot be undone.'
+              )}
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isDeletingListing}
+                onClick={() => setDeleteTarget(null)}
+                className="h-11 rounded-full border border-[#D8D1C4] bg-white text-sm font-medium text-[#171614] transition hover:bg-[#F3F0EA] disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingListing}
+                onClick={handleConfirmDeleteListing}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#8C3B3B] text-sm font-medium text-white transition hover:bg-[#732F2F] disabled:opacity-60 cursor-pointer"
+              >
+                {isDeletingListing && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isDeletingListing ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Toast toast={toast} />
     </div>
