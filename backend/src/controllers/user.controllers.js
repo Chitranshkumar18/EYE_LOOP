@@ -7,24 +7,19 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
-//1. Get logged-in user's profile
-//2. Update logged-in user's profile details
-//3. Update logged-in user's profile image
-//4. Delete listing items of logged-in user
-//5. Get a user's public profile and available listings
+// 1. Get logged-in user's profile
+// 2. Update logged-in user's profile details
+// 3. Update or remove logged-in user's profile image (avatar)
+// 4. Delete all listing items of logged-in user
+// 5. Get a user's public profile and available listings
 
-
-// Cloudinary configuration
-cloudinary.v2.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
-
-const cookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
+// Configure Cloudinary lazily (after dotenv.config() has loaded env vars)
+const configureCloudinary = () => {
+  cloudinary.v2.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME?.trim(),
+    api_key: process.env.CLOUDINARY_API_KEY?.trim(),
+    api_secret: process.env.CLOUDINARY_API_SECRET?.trim(),
+  });
 };
 
 // Get authenticated user's ID
@@ -41,6 +36,7 @@ const getUserId = (req) => {
 // Upload profile image via multer file, base64 data URI, or direct URL
 const uploadProfileImage = async (file, imageInput) => {
   if (file) {
+    configureCloudinary();
     try {
       if (file.path) {
         const uploaded = await cloudinary.v2.uploader.upload(file.path, {
@@ -79,6 +75,7 @@ const uploadProfileImage = async (file, imageInput) => {
     }
 
     if (trimmedImage.startsWith("data:image")) {
+      configureCloudinary();
       const uploaded = await cloudinary.v2.uploader.upload(trimmedImage, {
         folder: "eye-loop/users",
         resource_type: "image",
@@ -97,9 +94,7 @@ const uploadProfileImage = async (file, imageInput) => {
 const getUserProfile = asyncHandler(async (req, res) => {
   const userId = getUserId(req);
 
-  const user = await User.findById(userId).select(
-    "-Password -password -refreshToken"
-  );
+  const user = await User.findById(userId).select("-password -refreshToken");
 
   if (!user) {
     throw new ApiError(404, "User not found");
@@ -116,9 +111,9 @@ const updateUserProfile = asyncHandler(async (req, res) => {
   const body = req.body || {};
 
   const rawFullName =
-    body.FullName ?? body.fullName ?? body.fullname ?? body.name;
-  const rawEmail = body.Email ?? body.email;
-  const rawPhone = body.Phone ?? body.phone;
+    body.fullname ?? body.fullName ?? body.FullName ?? body.name;
+  const rawEmail = body.email ?? body.Email;
+  const rawPhone = body.phone ?? body.Phone;
 
   const updateData = {};
 
@@ -126,7 +121,7 @@ const updateUserProfile = asyncHandler(async (req, res) => {
     if (typeof rawFullName !== "string" || rawFullName.trim().length < 2) {
       throw new ApiError(400, "Full name must be at least 2 characters long");
     }
-    updateData.FullName = rawFullName.trim();
+    updateData.fullname = rawFullName.trim();
   }
 
   if (rawEmail !== undefined) {
@@ -139,7 +134,7 @@ const updateUserProfile = asyncHandler(async (req, res) => {
     }
 
     const existingEmail = await User.findOne({
-      Email: normalizedEmail,
+      email: normalizedEmail,
       _id: { $ne: userId },
     });
 
@@ -147,34 +142,26 @@ const updateUserProfile = asyncHandler(async (req, res) => {
       throw new ApiError(409, "Email is already in use");
     }
 
-    updateData.Email = normalizedEmail;
+    updateData.email = normalizedEmail;
   }
 
   if (rawPhone !== undefined) {
-    const normalizedPhone = String(rawPhone).trim();
+    const normalizedPhone =
+      rawPhone === null ? "" : String(rawPhone).trim();
 
-    if (!/^\d{10}$/.test(normalizedPhone)) {
+    if (!normalizedPhone) {
+      updateData.phone = null;
+    } else if (!/^\d{10}$/.test(normalizedPhone)) {
       throw new ApiError(400, "Phone number must be exactly 10 digits");
+    } else {
+      updateData.phone = normalizedPhone;
     }
-
-    const numericPhone = Number(normalizedPhone);
-
-    const existingPhone = await User.findOne({
-      Phone: numericPhone,
-      _id: { $ne: userId },
-    });
-
-    if (existingPhone) {
-      throw new ApiError(409, "Phone number is already in use");
-    }
-
-    updateData.Phone = numericPhone;
   }
 
   if (Object.keys(updateData).length === 0) {
     throw new ApiError(
       400,
-      "Please provide at least one field (FullName, Email, or Phone) to update"
+      "Please provide at least one field (fullname, email, or phone) to update"
     );
   }
 
@@ -185,7 +172,7 @@ const updateUserProfile = asyncHandler(async (req, res) => {
       new: true,
       runValidators: true,
     }
-  ).select("-Password -password -refreshToken");
+  ).select("-password -refreshToken");
 
   if (!updatedUser) {
     throw new ApiError(404, "User not found");
@@ -198,24 +185,27 @@ const updateUserProfile = asyncHandler(async (req, res) => {
     );
 });
 
-// 3. Update logged-in user's profile image
+// 3. Update or remove logged-in user's profile image (avatar)
 const updateProfileImage = asyncHandler(async (req, res) => {
   const userId = getUserId(req);
   const body = req.body || {};
   const imageInput =
-    body.profileImage ?? body.avatar ?? body.imageUrl ?? body.image;
+    body.avatar ?? body.profileImage ?? body.avatarUrl ?? body.imageUrl ?? body.image;
 
-  const imageUrl = await uploadProfileImage(req.file, imageInput);
+  // Allow explicitly removing the profile image by sending null or empty string
+  const shouldRemove = !req.file && (imageInput === null || imageInput === "");
+  const avatarUrl = shouldRemove
+    ? ""
+    : await uploadProfileImage(req.file, imageInput);
 
   const updatedUser = await User.findByIdAndUpdate(
     userId,
-    { $set: { profileImage: imageUrl } },
+    { $set: { avatar: avatarUrl } },
     {
       new: true,
       runValidators: true,
-      strict: false,
     }
-  ).select("-Password -password -refreshToken");
+  ).select("-password -refreshToken");
 
   if (!updatedUser) {
     throw new ApiError(404, "User not found");
@@ -224,40 +214,25 @@ const updateProfileImage = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .json(
-      new ApiResponse(200, updatedUser, "Profile image updated successfully")
+      new ApiResponse(
+        200,
+        updatedUser,
+        shouldRemove
+          ? "Profile image removed successfully"
+          : "Profile image updated successfully"
+      )
     );
 });
 
-// 4. Delete logged-in user's account
-
-// const deleteUserAccount = asyncHandler(async (req, res) => {
-//   const userId = getUserId(req);
-
-//   const user = await User.findById(userId);
-
-//   if (!user) {
-//     throw new ApiError(404, "User not found");
-//   }
-
-//   await Listing.deleteMany({ seller: userId });
-//   await User.findByIdAndDelete(userId);
-
-//   return res
-//     .status(200)
-//     .clearCookie("accessToken", cookieOptions)
-//     .clearCookie("refreshToken", cookieOptions)
-//     .json(new ApiResponse(200, {}, "User account deleted successfully"));
-// });
-
-// 4. delete listing items of logged in user
+// 4. Delete all listing items of logged-in user
 const deleteUserListings = asyncHandler(async (req, res) => {
-    const userId = getUserId(req);
+  const userId = getUserId(req);
 
-    await Listing.deleteMany({ seller: userId });
+  await Listing.deleteMany({ seller: userId });
 
-    return res.status(200).json(
-        new ApiResponse(200, {}, "All your listings deleted successfully")
-    );
+  return res
+    .status(200)
+    .json(new ApiResponse(200, {}, "All your listings deleted successfully"));
 });
 
 // 5. Get a user's public profile and available listings
@@ -268,9 +243,7 @@ const getUserPublicProfile = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid user ID");
   }
 
-  const user = await User.findById(userId).select(
-    "FullName profileImage createdAt"
-  );
+  const user = await User.findById(userId).select("fullname avatar createdAt");
 
   if (!user) {
     throw new ApiError(404, "User not found");
@@ -297,5 +270,5 @@ export {
   updateUserProfile,
   updateProfileImage,
   getUserPublicProfile,
-  deleteUserListings
+  deleteUserListings,
 };

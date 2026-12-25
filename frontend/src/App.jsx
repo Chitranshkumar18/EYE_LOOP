@@ -21,6 +21,7 @@ import {
   deleteMessageApi,
 } from './utils/chatApi'
 import { getMyOrdersApi, markListingSoldApi } from './utils/orderApi'
+import { updateProfileImageApi, updateUserProfileApi } from './utils/userApi'
 import { connectSocket, disconnectSocket, getSocket } from './utils/socketClient'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
@@ -1144,35 +1145,64 @@ export default function App() {
     }
   }
 
-  const handleUpdateProfile = (updates) => {
+  const handleUpdateProfile = async (updates) => {
     if (!user) return
-    const updatedUser = { ...user, ...updates }
-    setUser(updatedUser)
-    setListings((prev) =>
-      prev.map((item) =>
-        String(item.seller?.id) === String(user.id)
-          ? {
-              ...item,
-              seller: {
-                ...item.seller,
-                name: updatedUser.name,
-                initials: updatedUser.initials,
-              },
-            }
-          : item
+
+    try {
+      let updatedUser = null
+
+      if (Object.prototype.hasOwnProperty.call(updates, 'avatarUrl')) {
+        updatedUser = await updateProfileImageApi(updates.avatarUrl || '')
+      } else {
+        const payload = {}
+        if (updates.name !== undefined) payload.fullname = updates.name
+        if (updates.email !== undefined) payload.email = updates.email
+        if (updates.phone !== undefined) payload.phone = updates.phone
+        updatedUser = await updateUserProfileApi(payload)
+      }
+
+      if (!updatedUser) {
+        throw new Error('Could not update profile.')
+      }
+
+      setUser(updatedUser)
+      setListings((prev) =>
+        prev.map((item) =>
+          String(item.seller?.id) === String(user.id)
+            ? {
+                ...item,
+                seller: {
+                  ...item.seller,
+                  name: updatedUser.name,
+                  initials: updatedUser.initials,
+                  avatarUrl: updatedUser.avatarUrl,
+                },
+              }
+            : item
+        )
       )
-    )
-    setMyListings((prev) =>
-      prev.map((item) => ({
-        ...item,
-        seller: {
-          ...item.seller,
-          name: updatedUser.name,
-          initials: updatedUser.initials,
-        },
-      }))
-    )
-    showToast('Profile updated!')
+      setMyListings((prev) =>
+        prev.map((item) => ({
+          ...item,
+          seller: {
+            ...item.seller,
+            name: updatedUser.name,
+            initials: updatedUser.initials,
+            avatarUrl: updatedUser.avatarUrl,
+          },
+        }))
+      )
+      showToast(
+        Object.prototype.hasOwnProperty.call(updates, 'avatarUrl')
+          ? updates.avatarUrl
+            ? 'Profile photo updated!'
+            : 'Profile photo removed!'
+          : 'Profile updated!'
+      )
+    } catch (error) {
+      console.error('Update profile error:', error)
+      showToast(error?.message || 'Could not update profile', 'error')
+    }
   }
 
   const handleToggleSave = (id) => {
