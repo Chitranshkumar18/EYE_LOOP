@@ -11,6 +11,7 @@ export default function EyewearArt({
   alt = 'Eyewear frame',
   className = '',
   showBackdrop = true,
+  fit = 'contain',
 }) {
   const uid = useId().replace(/:/g, '')
 
@@ -22,7 +23,11 @@ export default function EyewearArt({
         <img
           src={imageUrl}
           alt={alt}
-          className="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          className={`h-full w-full object-center transition-transform duration-500 ease-out ${
+            fit === 'cover'
+              ? 'object-cover group-hover:scale-[1.03]'
+              : 'object-contain group-hover:scale-[1.02]'
+          }`}
         />
       </div>
     )

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, MapPin, Heart, Share2, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
@@ -16,6 +16,7 @@ export default function DetailModal({
   onEditListing,
 }) {
   const [activeImageIdx, setActiveImageIdx] = useState(0)
+  const touchStartXRef = useRef(null)
 
   const galleryImages = item
     ? Array.isArray(item.images) && item.images.filter(Boolean).length > 0
@@ -29,10 +30,42 @@ export default function DetailModal({
     setActiveImageIdx(0)
   }, [item?.id])
 
+  useEffect(() => {
+    if (!item || galleryImages.length <= 1) return
+    const onKeyDown = (e) => {
+      if (e.key === 'ArrowLeft') {
+        setActiveImageIdx((prev) => (prev - 1 + galleryImages.length) % galleryImages.length)
+      } else if (e.key === 'ArrowRight') {
+        setActiveImageIdx((prev) => (prev + 1) % galleryImages.length)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [item, galleryImages.length])
+
   if (!item) return null
 
   const safeImageIdx = activeImageIdx < galleryImages.length ? activeImageIdx : 0
   const currentImageUrl = galleryImages[safeImageIdx] || null
+
+  const handleTouchStart = (e) => {
+    if (galleryImages.length <= 1) return
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null
+  }
+
+  const handleTouchEnd = (e) => {
+    if (galleryImages.length <= 1 || touchStartXRef.current == null) return
+    const endX = e.changedTouches?.[0]?.clientX
+    if (endX == null) return
+    const diff = touchStartXRef.current - endX
+    touchStartXRef.current = null
+    if (Math.abs(diff) < 40) return
+    if (diff > 0) {
+      setActiveImageIdx((prev) => (prev + 1) % galleryImages.length)
+    } else {
+      setActiveImageIdx((prev) => (prev - 1 + galleryImages.length) % galleryImages.length)
+    }
+  }
 
   const isRx = item.category === 'prescription' && item.prescription
   const isClosed = item.status !== 'available'
@@ -83,12 +116,17 @@ export default function DetailModal({
 
         {/* Left Visual Column */}
         <div className="relative flex flex-col justify-between bg-[#F3F0EA] md:col-span-6">
-          <div className="relative">
+          <div
+            className="relative"
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          >
             <EyewearArt
               frameStyle={item.frameStyle}
               imageUrl={currentImageUrl}
               alt={`${item.company} ${item.title} (${safeImageIdx + 1})`}
               className="aspect-[16/10] w-full md:aspect-auto md:h-[360px]"
+              fit="contain"
             />
             <span className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-white/92 px-3 py-1 text-xs font-medium text-[#171614] backdrop-blur-sm">
               {isRx ? (

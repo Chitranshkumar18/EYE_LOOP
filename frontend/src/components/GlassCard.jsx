@@ -1,4 +1,5 @@
-import { Heart, Share2, MapPin, CheckCircle2, ArrowRight, Images } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Heart, Share2, MapPin, CheckCircle2, ArrowRight, Images, ChevronLeft, ChevronRight } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
 
@@ -24,6 +25,49 @@ export default function GlassCard({
   onSelect,
   onPrimaryAction,
 }) {
+  const [activeImageIdx, setActiveImageIdx] = useState(0)
+  const touchStartXRef = useRef(null)
+
+  const galleryImages =
+    Array.isArray(item.images) && item.images.filter(Boolean).length > 0
+      ? item.images.filter(Boolean)
+      : item.imageUrl
+        ? [item.imageUrl]
+        : []
+  const hasMultipleImages = galleryImages.length > 1
+  const safeImageIdx = activeImageIdx < galleryImages.length ? activeImageIdx : 0
+  const currentImageUrl = galleryImages[safeImageIdx] || null
+
+  const goPrevImage = (e) => {
+    e?.stopPropagation()
+    setActiveImageIdx((prev) => (prev - 1 + galleryImages.length) % galleryImages.length)
+  }
+
+  const goNextImage = (e) => {
+    e?.stopPropagation()
+    setActiveImageIdx((prev) => (prev + 1) % galleryImages.length)
+  }
+
+  const handleTouchStart = (e) => {
+    if (!hasMultipleImages) return
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null
+  }
+
+  const handleTouchEnd = (e) => {
+    if (!hasMultipleImages || touchStartXRef.current == null) return
+    const endX = e.changedTouches?.[0]?.clientX
+    if (endX == null) return
+    const diff = touchStartXRef.current - endX
+    touchStartXRef.current = null
+    if (Math.abs(diff) < 35) return
+    e.stopPropagation()
+    if (diff > 0) {
+      setActiveImageIdx((prev) => (prev + 1) % galleryImages.length)
+    } else {
+      setActiveImageIdx((prev) => (prev - 1 + galleryImages.length) % galleryImages.length)
+    }
+  }
+
   const isRx = item.category === 'prescription'
   const isClosed = item.status !== 'available'
   const itemIntents = item.intents?.length ? item.intents : [item.intent]
@@ -52,6 +96,8 @@ export default function GlassCard({
         role="button"
         tabIndex={0}
         onClick={() => onSelect(item)}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
@@ -62,10 +108,32 @@ export default function GlassCard({
       >
         <EyewearArt
           frameStyle={item.frameStyle}
-          imageUrl={item.imageUrl}
-          alt={`${item.company} ${item.title}`}
+          imageUrl={currentImageUrl}
+          alt={`${item.company} ${item.title} (${safeImageIdx + 1})`}
           className="aspect-[16/10] w-full"
+          fit="contain"
         />
+
+        {hasMultipleImages && (
+          <>
+            <button
+              type="button"
+              onClick={goPrevImage}
+              aria-label="Previous photo"
+              className="absolute left-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/88 text-[#171614] shadow-sm backdrop-blur-sm transition hover:bg-white cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={goNextImage}
+              aria-label="Next photo"
+              className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/88 text-[#171614] shadow-sm backdrop-blur-sm transition hover:bg-white cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </>
+        )}
 
         {/* Top-left Intent Pill */}
         <span
@@ -115,11 +183,29 @@ export default function GlassCard({
           {formatDistance(distanceKm)} · {item.location.area}
         </span>
 
-        {item.images?.length > 1 && (
-          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#171614]/75 px-2 py-1 font-mono text-[10px] font-medium text-white backdrop-blur-sm">
-            <Images className="h-3 w-3" />
-            {item.images.length}
-          </span>
+        {hasMultipleImages && (
+          <>
+            <div className="absolute bottom-11 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-[#171614]/55 px-2 py-1 backdrop-blur-sm">
+              {galleryImages.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setActiveImageIdx(idx)
+                  }}
+                  aria-label={`Show photo ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    idx === safeImageIdx ? 'w-3.5 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/85'
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#171614]/75 px-2 py-1 font-mono text-[10px] font-medium text-white backdrop-blur-sm">
+              <Images className="h-3 w-3" />
+              {safeImageIdx + 1}/{galleryImages.length}
+            </span>
+          </>
         )}
 
         {isClosed && (
