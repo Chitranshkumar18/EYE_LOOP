@@ -117,6 +117,7 @@ export default function App() {
   const [activityDrawer, setActivityDrawer] = useState({ open: false, tab: 'saved' })
   const [chatsDrawerOpen, setChatsDrawerOpen] = useState(false)
   const [profileView, setProfileView] = useState({ open: false, tab: 'listings' })
+  const [activeNav, setActiveNav] = useState('home')
   const [pendingAction, setPendingAction] = useState(null)
   const [toast, setToast] = useState(null)
 
@@ -144,6 +145,63 @@ export default function App() {
     setChatLoading(false)
     setChatSending(false)
   }, [])
+
+  // Restore URL route once session check completes, and handle Browser Back/Forward
+  useEffect(() => {
+    if (authLoading) return
+
+    const applyRouteFromUrl = () => {
+      const path = window.location.pathname.replace(/\/+$/, '') || '/'
+      const hash = window.location.hash
+
+      if (path.startsWith('/profile')) {
+        if (!user) {
+          window.history.replaceState({}, '', '/')
+          setProfileView({ open: false, tab: 'listings' })
+          setActiveNav('home')
+          return
+        }
+        const tabSegment = path.split('/')[2]
+        const tab = ['listings', 'saved', 'orders'].includes(tabSegment)
+          ? tabSegment
+          : 'listings'
+        setChatsDrawerOpen(false)
+        setActivityDrawer((prev) => ({ ...prev, open: false }))
+        setProfileView({ open: true, tab })
+        setActiveNav('profile')
+        window.scrollTo({ top: 0 })
+        return
+      }
+
+      setProfileView((prev) => (prev.open ? { ...prev, open: false } : prev))
+
+      if (hash === '#donate') {
+        setIntent('donate')
+        setCategory('all')
+        setActiveNav('donate-filter')
+        setTimeout(() => {
+          document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }, 60)
+      } else if (hash === '#nearby-radar') {
+        setActiveNav('nearby-radar')
+        setTimeout(() => {
+          document.getElementById('nearby-radar')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }, 60)
+      } else if (hash === '#catalog') {
+        setIntent('all')
+        setActiveNav('catalog')
+        setTimeout(() => {
+          document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }, 60)
+      } else {
+        setActiveNav('home')
+      }
+    }
+
+    applyRouteFromUrl()
+    window.addEventListener('popstate', applyRouteFromUrl)
+    return () => window.removeEventListener('popstate', applyRouteFromUrl)
+  }, [authLoading, user?.id])
 
   // Close open modals on Escape key
   useEffect(() => {
@@ -524,17 +582,49 @@ export default function App() {
     setSortBy('nearest')
   }
 
-  // Smooth jump helper
+  // Navigate cleanly to Home (resets profile/drawers & updates browser URL)
+  const handleGoHome = () => {
+    setProfileView({ open: false, tab: 'listings' })
+    setChatsDrawerOpen(false)
+    setActivityDrawer((prev) => ({ ...prev, open: false }))
+    setIntent('all')
+    setCategory('all')
+    setActiveNav('home')
+    if (window.location.pathname !== '/' || window.location.hash) {
+      window.history.pushState({}, '', '/')
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // Smooth jump helper synced with browser URL & history
   const handleJumpTo = (targetId) => {
+    const hash = targetId === 'donate-filter' ? '#donate' : `#${targetId}`
+    const targetUrl = `/${hash}`
+
+    setChatsDrawerOpen(false)
+    setActivityDrawer((prev) => ({ ...prev, open: false }))
+
+    if (window.location.pathname + window.location.hash !== targetUrl) {
+      window.history.pushState({}, '', targetUrl)
+    }
+
     const scrollNow = () => {
       if (targetId === 'donate-filter') {
         setIntent('donate')
         setCategory('all')
+        setActiveNav('donate-filter')
         document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         return
       }
+      if (targetId === 'catalog') {
+        setIntent('all')
+        setActiveNav('catalog')
+      } else if (targetId === 'nearby-radar') {
+        setActiveNav('nearby-radar')
+      }
       document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
+
     if (profileView.open) {
       setProfileView((prev) => ({ ...prev, open: false }))
       setTimeout(scrollNow, 60)
@@ -768,6 +858,16 @@ export default function App() {
     if (pendingAction?.type === 'upload') {
       setPendingAction(null)
       setUploadOpen(true)
+    } else if (pendingAction?.type === 'profile') {
+      const tab = pendingAction.tab || 'listings'
+      setPendingAction(null)
+      fetchMyListings()
+      fetchMyChats()
+      fetchMyOrders()
+      window.history.pushState({}, '', `/profile/${tab}`)
+      setProfileView({ open: true, tab })
+      setActiveNav('profile')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } else if (pendingAction?.type === 'chats') {
       setPendingAction(null)
       fetchMyChats()
@@ -806,6 +906,10 @@ export default function App() {
     setChatsDrawerOpen(false)
     setActivityDrawer((prev) => ({ ...prev, open: false }))
     setProfileView({ open: false, tab: 'listings' })
+    setActiveNav('home')
+    if (window.location.pathname !== '/' || window.location.hash) {
+      window.history.replaceState({}, '', '/')
+    }
     showToast('You have signed out.', 'info')
   }
 
@@ -824,7 +928,9 @@ export default function App() {
   }
 
   const handleOpenProfile = (tab = 'listings') => {
+    const validTab = ['listings', 'saved', 'orders'].includes(tab) ? tab : 'listings'
     if (!user) {
+      setPendingAction({ type: 'profile', tab: validTab })
       setAuthModal({
         open: true,
         mode: 'login',
@@ -832,11 +938,27 @@ export default function App() {
       })
       return
     }
+    setChatsDrawerOpen(false)
+    setActivityDrawer((prev) => ({ ...prev, open: false }))
     fetchMyListings()
     fetchMyChats()
     fetchMyOrders()
-    setProfileView({ open: true, tab })
+    const targetUrl = `/profile/${validTab}`
+    if (window.location.pathname !== targetUrl) {
+      window.history.pushState({}, '', targetUrl)
+    }
+    setProfileView({ open: true, tab: validTab })
+    setActiveNav('profile')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleProfileTabChange = (tab) => {
+    const validTab = ['listings', 'saved', 'orders'].includes(tab) ? tab : 'listings'
+    setProfileView((prev) => ({ ...prev, tab: validTab }))
+    const targetUrl = `/profile/${validTab}`
+    if (window.location.pathname !== targetUrl) {
+      window.history.pushState({}, '', targetUrl)
+    }
   }
 
   const handleUpdateProfile = (updates) => {
@@ -1065,6 +1187,8 @@ export default function App() {
         savedCount={savedIds.length}
         myActivityCount={myListings.length + myOrders.length}
         unreadChatCount={unreadChatCount}
+        activeNav={chatsDrawerOpen ? 'chats' : activeNav}
+        onGoHome={handleGoHome}
         onOpenAuth={(mode, reason) => setAuthModal({ open: true, mode, reason })}
         onLogout={handleLogout}
         onOpenUpload={handleOpenUpload}
@@ -1085,10 +1209,8 @@ export default function App() {
             savedListings={savedListings}
             orders={myOrders}
             chatHistory={myChatHistory}
-            onBack={() => {
-              setProfileView((prev) => ({ ...prev, open: false }))
-              window.scrollTo({ top: 0, behavior: 'smooth' })
-            }}
+            onBack={handleGoHome}
+            onTabChange={handleProfileTabChange}
             onUpdateProfile={handleUpdateProfile}
             onOpenUpload={handleOpenUpload}
             onEditListing={handleEditListing}

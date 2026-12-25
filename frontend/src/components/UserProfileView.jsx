@@ -33,6 +33,7 @@ export default function UserProfileView({
   orders,
   chatHistory,
   onBack,
+  onTabChange,
   onUpdateProfile,
   onOpenUpload,
   onEditListing,
@@ -52,6 +53,11 @@ export default function UserProfileView({
   useEffect(() => {
     setActiveTab(initialTab)
   }, [initialTab])
+
+  const selectTab = (tab) => {
+    setActiveTab(tab)
+    onTabChange?.(tab)
+  }
 
   useEffect(() => {
     setEditName(user?.name || '')
@@ -310,7 +316,7 @@ export default function UserProfileView({
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id)}
+                onClick={() => selectTab(id)}
                 className={`rounded-2xl border p-3.5 text-left transition sm:p-4 cursor-pointer ${
                   active
                     ? 'border-[#22443A] bg-[#EEF3F1]'
@@ -344,7 +350,7 @@ export default function UserProfileView({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
               className={`flex-1 whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition sm:flex-none sm:text-sm cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-white text-[#171614] shadow-sm'

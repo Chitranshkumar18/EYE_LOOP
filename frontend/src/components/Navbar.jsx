@@ -9,6 +9,8 @@ export default function Navbar({
   savedCount,
   myActivityCount,
   unreadChatCount = 0,
+  activeNav = 'home',
+  onGoHome,
   onOpenAuth,
   onLogout,
   onOpenUpload,
@@ -33,10 +35,13 @@ export default function Navbar({
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
         {/* Brand */}
         <a
-          href="#top"
+          href="/"
           onClick={(e) => {
             e.preventDefault()
-            window.scrollTo({ top: 0, behavior: 'smooth' })
+            setMobileOpen(false)
+            setUserMenuOpen(false)
+            if (onGoHome) onGoHome()
+            else window.scrollTo({ top: 0, behavior: 'smooth' })
           }}
           className="flex items-center gap-2.5 shrink-0"
         >
@@ -59,17 +64,25 @@ export default function Navbar({
         </a>
 
         {/* Desktop Nav */}
-        <nav className="hidden items-center gap-7 md:flex">
-          {navLinks.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onJumpTo(item.id)}
-              className="text-sm font-medium text-[#56514A] transition-colors hover:text-[#171614] cursor-pointer"
-            >
-              {item.label}
-            </button>
-          ))}
+        <nav className="hidden items-center gap-1.5 md:flex" aria-label="Primary navigation">
+          {navLinks.map((item) => {
+            const isActive = activeNav === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onJumpTo(item.id)}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-[#EEF3F1] text-[#22443A]'
+                    : 'text-[#56514A] hover:bg-[#F3F0EA] hover:text-[#171614]'
+                }`}
+              >
+                {item.label}
+              </button>
+            )
+          })}
         </nav>
 
         {/* Right Actions */}
@@ -79,8 +92,13 @@ export default function Navbar({
             type="button"
             onClick={onOpenChats}
             aria-label="Chats"
+            aria-current={activeNav === 'chats' ? 'page' : undefined}
             title="Chats"
-            className="relative flex h-9 items-center gap-1.5 rounded-full border border-[#E2DCD1] bg-white px-3 text-sm font-medium text-[#3C3833] transition hover:border-[#22443A]/40 hover:text-[#171614] cursor-pointer"
+            className={`relative flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition cursor-pointer ${
+              activeNav === 'chats'
+                ? 'border-[#22443A] bg-[#EEF3F1] text-[#22443A]'
+                : 'border-[#E2DCD1] bg-white text-[#3C3833] hover:border-[#22443A]/40 hover:text-[#171614]'
+            }`}
           >
             <MessageCircle className="h-4 w-4 text-[#22443A]" />
             <span className="hidden sm:inline">Chat</span>
@@ -147,7 +165,11 @@ export default function Navbar({
               <button
                 type="button"
                 onClick={() => setUserMenuOpen((prev) => !prev)}
-                className="flex items-center gap-2 rounded-full border border-[#E2DCD1] bg-white py-1 pl-1.5 pr-3 text-sm font-medium text-[#171614] transition hover:border-[#171614]/30 cursor-pointer"
+                className={`flex items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 text-sm font-medium transition cursor-pointer ${
+                  activeNav === 'profile'
+                    ? 'border-[#22443A] bg-[#EEF3F1] text-[#22443A]'
+                    : 'border-[#E2DCD1] bg-white text-[#171614] hover:border-[#171614]/30'
+                }`}
               >
                 <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-[#22443A] text-xs font-semibold text-[#FAF8F5]">
                   {user.avatarUrl ? (
@@ -272,19 +294,27 @@ export default function Navbar({
       {mobileOpen && (
         <div className="border-t border-[#E6E1D8] bg-[#FAF8F5] px-4 py-4 md:hidden">
           <div className="flex flex-col gap-1">
-            {navLinks.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false)
-                  onJumpTo(item.id)
-                }}
-                className="rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[#171614] hover:bg-[#EFECE5]"
-              >
-                {item.label}
-              </button>
-            ))}
+            {navLinks.map((item) => {
+              const isActive = activeNav === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => {
+                    setMobileOpen(false)
+                    onJumpTo(item.id)
+                  }}
+                  className={`rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-[#EEF3F1] text-[#22443A]'
+                      : 'text-[#171614] hover:bg-[#EFECE5]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              )
+            })}
             <button
               type="button"
               onClick={() => {
