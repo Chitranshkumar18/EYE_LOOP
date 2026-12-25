@@ -1420,7 +1420,12 @@ export default function App() {
       condition: savedListing.condition,
       frameStyle: savedListing.frameStyle,
       description: savedListing.description,
-      imageUrl: savedListing.imageUrl,
+      images: Array.isArray(savedListing.images)
+        ? savedListing.images
+        : savedListing.imageUrl
+          ? [savedListing.imageUrl]
+          : [],
+      imageUrl: savedListing.images?.[0] || savedListing.imageUrl || null,
       location: savedListing.location,
       ...(savedListing.category === 'prescription'
         ? {

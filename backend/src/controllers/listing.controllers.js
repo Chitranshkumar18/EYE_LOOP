@@ -23,6 +23,9 @@ const configureCloudinary = () => {
   });
 };
 
+const MIN_LISTING_IMAGES = 1;
+const MAX_LISTING_IMAGES = 5;
+
 // Upload image to Cloudinary
 const uploadImage = async (image) => {
   if (!image) {
@@ -189,13 +192,30 @@ if (intents !== undefined || intent !== undefined) {
 }
 
 
-  // Frontend sends imageUrl; model stores images as an array.
-  if (imageUrl !== undefined || images !== undefined) {
-    const image = imageUrl || (Array.isArray(images) ? images[0] : null);
+  // Frontend sends images array (1-5 photos); keep imageUrl fallback for compatibility.
+  if (images !== undefined || imageUrl !== undefined) {
+    const rawImages = Array.isArray(images)
+      ? images.filter((img) => typeof img === "string" && img.trim())
+      : imageUrl && typeof imageUrl === "string" && imageUrl.trim()
+        ? [imageUrl]
+        : [];
 
-    data.images = [await uploadImage(image)];
+    if (rawImages.length < MIN_LISTING_IMAGES) {
+      throw new ApiError(400, "Please upload at least 1 listing image");
+    }
+
+    if (rawImages.length > MAX_LISTING_IMAGES) {
+      throw new ApiError(
+        400,
+        `You can upload a maximum of ${MAX_LISTING_IMAGES} listing images`
+      );
+    }
+
+    data.images = await Promise.all(
+      rawImages.map((img) => uploadImage(img.trim()))
+    );
   } else if (!isUpdate) {
-    throw new ApiError(400, "Listing image is required");
+    throw new ApiError(400, "At least 1 listing image is required");
   }
 
   if (location !== undefined) {

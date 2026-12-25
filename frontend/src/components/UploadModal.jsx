@@ -4,6 +4,53 @@ import { CONDITIONS, FRAME_STYLES } from '../data/seedData'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatPrice, reverseGeocode } from '../utils/geo'
 
+const MAX_IMAGES = 5
+const MAX_DIMENSION = 1400
+const JPEG_QUALITY = 0.82
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error('Failed to read image file'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function prepareImageForUpload(file) {
+  const dataUrl = await readFileAsDataUrl(file)
+  // Keep small images untouched; resize/compress larger photos so 5 images upload smoothly
+  if (file.size <= 400 * 1024) return dataUrl
+
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      try {
+        let { width, height } = img
+        if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+          const ratio = Math.min(MAX_DIMENSION / width, MAX_DIMENSION / height)
+          width = Math.round(width * ratio)
+          height = Math.round(height * ratio)
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(dataUrl)
+          return
+        }
+        ctx.drawImage(img, 0, 0, width, height)
+        resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY))
+      } catch {
+        resolve(dataUrl)
+      }
+    }
+    img.onerror = () => resolve(dataUrl)
+    img.src = dataUrl
+  })
+}
+
 const INITIAL_RX = {
   rightSph: '-1.50',
   leftSph: '-1.50',
@@ -33,7 +80,8 @@ export default function UploadModal({
   const [liveLocation, setLiveLocation] = useState(null)
   const [isLocating, setIsLocating] = useState(false)
   const [frameStyle, setFrameStyle] = useState('tortoise-rect')
-  const [imageUrl, setImageUrl] = useState(null)
+  const [images, setImages] = useState([])
+  const [isProcessingImages, setIsProcessingImages] = useState(false)
   const [rx, setRx] = useState(INITIAL_RX)
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -62,7 +110,13 @@ export default function UploadModal({
       setCondition(editingListing.condition || 'Like New')
       setLiveLocation(editingListing.location || null)
       setFrameStyle(editingListing.frameStyle || 'tortoise-rect')
-      setImageUrl(editingListing.imageUrl || null)
+      const existingImages = Array.isArray(editingListing.images) && editingListing.images.length > 0
+        ? editingListing.images.filter(Boolean).slice(0, MAX_IMAGES)
+        : editingListing.imageUrl
+          ? [editingListing.imageUrl]
+          : []
+      setImages(existingImages)
+      setIsProcessingImages(false)
       if (editingListing.prescription) {
         setRx({
           rightSph: String(editingListing.prescription.rightSph ?? 0),
@@ -88,7 +142,8 @@ export default function UploadModal({
     setDescription('')
     setCondition('Like New')
     setFrameStyle('tortoise-rect')
-    setImageUrl(null)
+    setImages([])
+    setIsProcessingImages(false)
     setRx(INITIAL_RX)
     setLiveLocation(null)
     setIsLocating(false)
@@ -156,19 +211,59 @@ export default function UploadModal({
     .map((id) => (id === 'donate' ? 'Donation' : id === 'exchange' ? 'Exchange' : 'For Sale'))
     .join(' · ')
 
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (file.size > 4 * 1024 * 1024) {
-      setError('Please choose an image smaller than 4 MB.')
+  const handlePhotoUpload = async (e) => {
+    const selectedFiles = Array.from(e.target.files || [])
+    if (selectedFiles.length === 0) return
+
+    const remainingSlots = MAX_IMAGES - images.length
+    if (remainingSlots <= 0) {
+      setError(`You can upload a maximum of ${MAX_IMAGES} photos.`)
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      setImageUrl(reader.result)
-      setError('')
+
+    const validFiles = selectedFiles.filter((file) => {
+      if (!file.type.startsWith('image/')) return false
+      if (file.size > 10 * 1024 * 1024) return false
+      return true
+    })
+
+    if (validFiles.length === 0) {
+      setError('Please choose valid image files (under 10 MB each).')
+      return
     }
-    reader.readAsDataURL(file)
+
+    const filesToAdd = validFiles.slice(0, remainingSlots)
+    setIsProcessingImages(true)
+    setError('')
+
+    try {
+      const processed = await Promise.all(filesToAdd.map(prepareImageForUpload))
+      setImages((prev) => [...prev, ...processed].slice(0, MAX_IMAGES))
+
+      if (validFiles.length > remainingSlots) {
+        setError(`Only ${MAX_IMAGES} photos allowed. Extra photos were skipped.`)
+      } else if (validFiles.length < selectedFiles.length) {
+        setError('Some files were skipped (only images under 10 MB are allowed).')
+      }
+    } catch {
+      setError('Could not process one or more photos. Please try again.')
+    } finally {
+      setIsProcessingImages(false)
+    }
+  }
+
+  const handleRemovePhoto = (index) => {
+    setImages((prev) => prev.filter((_, idx) => idx !== index))
+    setError('')
+  }
+
+  const handleMakeCoverPhoto = (index) => {
+    if (index === 0) return
+    setImages((prev) => {
+      const target = prev[index]
+      if (!target) return prev
+      return [target, ...prev.filter((_, idx) => idx !== index)]
+    })
   }
 
   const handleSubmit = async (e) => {
@@ -180,8 +275,12 @@ export default function UploadModal({
       setError('Please click live location to capture your pickup location before publishing.')
       return
     }
-    if (!imageUrl) {
-      setError('Please upload a real photo of your glasses before publishing.')
+    if (images.length < 1) {
+      setError('Please upload at least 1 real photo of your glasses before publishing.')
+      return
+    }
+    if (images.length > MAX_IMAGES) {
+      setError(`You can upload a maximum of ${MAX_IMAGES} photos.`)
       return
     }
     if (!company.trim()) {
@@ -220,7 +319,8 @@ export default function UploadModal({
       price: isDonate ? 0 : Math.round(Number(price)),
       condition,
       frameStyle,
-      imageUrl: imageUrl || null,
+      images: [...images],
+      imageUrl: images[0] || null,
       description: description.trim(),
       ...(isRx
         ? {
@@ -260,7 +360,7 @@ export default function UploadModal({
       setTitle('')
       setPrice('')
       setDescription('')
-      setImageUrl(null)
+      setImages([])
       setRx(INITIAL_RX)
       setIntents(['sell'])
       setSaleType('with-frame')
@@ -728,21 +828,23 @@ export default function UploadModal({
 
             <button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving || isProcessingImages}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#22443A] text-sm font-medium text-[#FAF8F5] shadow-sm transition hover:bg-[#18322B] disabled:opacity-60 cursor-pointer"
             >
-              {isSaving ? (
+              {isSaving || isProcessingImages ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Check className="h-4 w-4" />
               )}
-              {isSaving
-                ? editingListing
-                  ? 'Saving Changes…'
-                  : 'Publishing…'
-                : editingListing
-                  ? 'Save Changes'
-                  : `Publish ${isRx ? 'Prescription' : 'Fashion'} Listing`}
+              {isProcessingImages
+                ? 'Preparing Photos…'
+                : isSaving
+                  ? editingListing
+                    ? 'Saving Changes…'
+                    : 'Uploading & Publishing…'
+                  : editingListing
+                    ? 'Save Changes'
+                    : `Publish ${isRx ? 'Prescription' : 'Fashion'} Listing`}
             </button>
           </div>
 
@@ -757,10 +859,15 @@ export default function UploadModal({
               <div className="relative">
                 <EyewearArt
                   frameStyle={frameStyle}
-                  imageUrl={imageUrl}
+                  imageUrl={images[0] || null}
                   alt="Preview eyewear"
                   className="aspect-[16/10] w-full"
                 />
+                {images.length > 1 && (
+                  <span className="absolute bottom-3 right-3 rounded-full bg-[#171614]/80 px-2.5 py-1 font-mono text-[10px] font-medium text-white backdrop-blur-sm">
+                    {images.length}/{MAX_IMAGES} photos
+                  </span>
+                )}
                 <span className="absolute left-3 top-3 rounded-full bg-white/92 px-2.5 py-1 text-[11px] font-medium text-[#171614]">
                   {intentBadgeText}
                 </span>
@@ -805,45 +912,112 @@ export default function UploadModal({
               </div>
             </div>
 
-            {/* Upload Real Photo (Mandatory) */}
+            {/* Upload Real Photos (Min 1, Max 5) */}
             <div className="mt-5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[#4F4A43]">
-                  Upload Photo <span className="text-[#8C3B3B]">*</span>
+                  Upload Photos <span className="text-[#8C3B3B]">*</span>{' '}
+                  <span className="font-mono text-[11px] font-medium text-[#22443A]">
+                    ({images.length}/{MAX_IMAGES})
+                  </span>
                 </p>
-                {imageUrl && (
+                {images.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setImageUrl(null)}
+                    onClick={() => setImages([])}
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C3B3B] hover:underline cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" />
-                    Remove photo
+                    Clear all
                   </button>
                 )}
               </div>
 
-              <label
-                className={`mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-xs font-medium text-[#171614] transition hover:border-[#22443A] hover:bg-white ${
-                  !imageUrl && error.includes('photo')
-                    ? 'border-[#8C3B3B] bg-[#FBF3F3]'
-                    : 'border-[#C7BFB1] bg-white/80'
-                }`}
-              >
-                <Upload className="h-4 w-4 text-[#22443A]" />
-                <span>{imageUrl ? 'Replace uploaded photo' : 'Upload a real photo (required)'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    handlePhotoUpload(e)
-                    e.target.value = ''
-                  }}
-                  className="hidden"
-                />
-              </label>
+              <p className="mt-0.5 text-[11px] text-[#6C665E]">
+                Min 1, max {MAX_IMAGES} photos. First photo is your cover — tap any photo to set as cover.
+              </p>
 
-              {!imageUrl && (
+              {/* Selected thumbnails */}
+              {images.length > 0 && (
+                <div className="mt-2.5 grid grid-cols-5 gap-2">
+                  {images.map((src, idx) => (
+                    <div
+                      key={`${idx}-${src.slice(-24)}`}
+                      className={`group relative aspect-square overflow-hidden rounded-xl border bg-white ${
+                        idx === 0
+                          ? 'border-[#22443A] ring-2 ring-[#22443A]/20'
+                          : 'border-[#E2DCD1]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleMakeCoverPhoto(idx)}
+                        title={idx === 0 ? 'Cover photo' : 'Set as cover photo'}
+                        className="block h-full w-full cursor-pointer"
+                      >
+                        <img
+                          src={src}
+                          alt={`Listing photo ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                      {idx === 0 && (
+                        <span className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-[#22443A]/90 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-white">
+                          Cover
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePhoto(idx)}
+                        aria-label={`Remove photo ${idx + 1}`}
+                        className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#171614]/80 text-white transition hover:bg-[#8C3B3B] cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {images.length < MAX_IMAGES ? (
+                <label
+                  className={`mt-2.5 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-xs font-medium text-[#171614] transition hover:border-[#22443A] hover:bg-white ${
+                    images.length === 0 && error.includes('photo')
+                      ? 'border-[#8C3B3B] bg-[#FBF3F3]'
+                      : 'border-[#C7BFB1] bg-white/80'
+                  } ${isProcessingImages ? 'pointer-events-none opacity-60' : ''}`}
+                >
+                  {isProcessingImages ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-[#22443A]" />
+                  ) : (
+                    <Upload className="h-4 w-4 text-[#22443A]" />
+                  )}
+                  <span>
+                    {isProcessingImages
+                      ? 'Processing photos…'
+                      : images.length === 0
+                        ? `Upload photos (1–${MAX_IMAGES} required)`
+                        : `Add more photos (${images.length}/${MAX_IMAGES})`}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={isProcessingImages}
+                    onChange={(e) => {
+                      handlePhotoUpload(e)
+                      e.target.value = ''
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              ) : (
+                <p className="mt-2.5 rounded-xl border border-[#C6DDD3] bg-[#EEF3F1] py-2.5 text-center text-xs font-medium text-[#22443A]">
+                  Maximum {MAX_IMAGES} photos added. Remove one to replace it.
+                </p>
+              )}
+
+              {images.length === 0 && (
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {availableStyles.map((style) => (
                     <button

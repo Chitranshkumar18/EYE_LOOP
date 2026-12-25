@@ -1,4 +1,5 @@
-import { X, MapPin, Heart, Share2, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil, ExternalLink } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { X, MapPin, Heart, Share2, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
 
@@ -14,7 +15,24 @@ export default function DetailModal({
   onPrimaryAction,
   onEditListing,
 }) {
+  const [activeImageIdx, setActiveImageIdx] = useState(0)
+
+  const galleryImages = item
+    ? Array.isArray(item.images) && item.images.filter(Boolean).length > 0
+      ? item.images.filter(Boolean)
+      : item.imageUrl
+        ? [item.imageUrl]
+        : []
+    : []
+
+  useEffect(() => {
+    setActiveImageIdx(0)
+  }, [item?.id])
+
   if (!item) return null
+
+  const safeImageIdx = activeImageIdx < galleryImages.length ? activeImageIdx : 0
+  const currentImageUrl = galleryImages[safeImageIdx] || null
 
   const isRx = item.category === 'prescription' && item.prescription
   const isClosed = item.status !== 'available'
@@ -68,8 +86,8 @@ export default function DetailModal({
           <div className="relative">
             <EyewearArt
               frameStyle={item.frameStyle}
-              imageUrl={item.imageUrl}
-              alt={`${item.company} ${item.title}`}
+              imageUrl={currentImageUrl}
+              alt={`${item.company} ${item.title} (${safeImageIdx + 1})`}
               className="aspect-[16/10] w-full md:aspect-auto md:h-[360px]"
             />
             <span className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-white/92 px-3 py-1 text-xs font-medium text-[#171614] backdrop-blur-sm">
@@ -85,7 +103,59 @@ export default function DetailModal({
                 </>
               )}
             </span>
+
+            {galleryImages.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImageIdx((prev) => (prev - 1 + galleryImages.length) % galleryImages.length)
+                  }
+                  aria-label="Previous photo"
+                  className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/88 text-[#171614] shadow-sm backdrop-blur-sm transition hover:bg-white cursor-pointer"
+                >
+                  <ChevronLeft className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveImageIdx((prev) => (prev + 1) % galleryImages.length)
+                  }
+                  aria-label="Next photo"
+                  className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/88 text-[#171614] shadow-sm backdrop-blur-sm transition hover:bg-white cursor-pointer"
+                >
+                  <ChevronRight className="h-4.5 w-4.5" />
+                </button>
+                <span className="absolute bottom-3 right-3 rounded-full bg-[#171614]/75 px-2.5 py-1 font-mono text-[11px] font-medium text-white backdrop-blur-sm">
+                  {safeImageIdx + 1} / {galleryImages.length}
+                </span>
+              </>
+            )}
           </div>
+
+          {galleryImages.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto border-t border-[#E6E1D8] bg-white/70 px-4 py-2.5">
+              {galleryImages.map((src, idx) => (
+                <button
+                  key={`${idx}-${src.slice(-24)}`}
+                  type="button"
+                  onClick={() => setActiveImageIdx(idx)}
+                  aria-label={`View photo ${idx + 1}`}
+                  className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border transition cursor-pointer ${
+                    idx === safeImageIdx
+                      ? 'border-[#22443A] ring-2 ring-[#22443A]/25'
+                      : 'border-[#DFD8CB] opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={src}
+                    alt={`${item.title} thumbnail ${idx + 1}`}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="border-t border-[#E6E1D8] bg-white/75 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">

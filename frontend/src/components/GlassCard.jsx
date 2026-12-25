@@ -1,4 +1,4 @@
-import { Heart, Share2, MapPin, CheckCircle2, ArrowRight } from 'lucide-react'
+import { Heart, Share2, MapPin, CheckCircle2, ArrowRight, Images } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
 
@@ -114,6 +114,13 @@ export default function GlassCard({
           <MapPin className="h-3 w-3 text-[#22443A]" />
           {formatDistance(distanceKm)} · {item.location.area}
         </span>
+
+        {item.images?.length > 1 && (
+          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#171614]/75 px-2 py-1 font-mono text-[10px] font-medium text-white backdrop-blur-sm">
+            <Images className="h-3 w-3" />
+            {item.images.length}
+          </span>
+        )}
 
         {isClosed && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#FAF8F5]/55 backdrop-blur-[1px]">
