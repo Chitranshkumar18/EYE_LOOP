@@ -6,6 +6,7 @@ import Listing from "../models/Listing.model.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
+import { fileTypeFromBuffer } from "file-type";
 
 // 1. Get logged-in user's profile
 // 2. Update logged-in user's profile details
@@ -34,39 +35,121 @@ const getUserId = (req) => {
 };
 
 // Upload profile image via multer file, base64 data URI, or direct URL
+// const uploadProfileImage = async (file, imageInput) => {
+//   if (file) {
+//     configureCloudinary();
+//     try {
+//       if (file.path) {
+//         const uploaded = await cloudinary.v2.uploader.upload(file.path, {
+//           folder: "eye-loop/users",
+//           resource_type: "image",
+//         });
+
+//         return uploaded.secure_url;
+//       }
+
+//       if (file.buffer) {
+//         const mimeType = file.mimetype || "image/png";
+//         const base64Image = `data:${mimeType};base64,${file.buffer.toString("base64")}`;
+//         const uploaded = await cloudinary.v2.uploader.upload(base64Image, {
+//           folder: "eye-loop/users",
+//           resource_type: "image",
+//         });
+
+//         return uploaded.secure_url;
+//       }
+//     } finally {
+//       if (file.path && fs.existsSync(file.path)) {
+//         fs.unlinkSync(file.path);
+//       }
+//     }
+//   }
+
+//   if (typeof imageInput === "string" && imageInput.trim()) {
+//     const trimmedImage = imageInput.trim();
+
+//     if (
+//       trimmedImage.startsWith("http://") ||
+//       trimmedImage.startsWith("https://")
+//     ) {
+//       return trimmedImage;
+//     }
+
+//     if (trimmedImage.startsWith("data:image")) {
+//       configureCloudinary();
+//       const uploaded = await cloudinary.v2.uploader.upload(trimmedImage, {
+//         folder: "eye-loop/users",
+//         resource_type: "image",
+//       });
+
+//       return uploaded.secure_url;
+//     }
+
+//     throw new ApiError(400, "Invalid image format");
+//   }
+
+//   throw new ApiError(400, "Profile image is required");
+// };
+
+
+
+
 const uploadProfileImage = async (file, imageInput) => {
+  configureCloudinary();
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif",
+  ];
+
+  let imageBuffer;
+  let mimeType;
+
+  // Method 1: Multer file upload
   if (file) {
-    configureCloudinary();
-    try {
-      if (file.path) {
-        const uploaded = await cloudinary.v2.uploader.upload(file.path, {
-          folder: "eye-loop/users",
-          resource_type: "image",
-        });
-
-        return uploaded.secure_url;
-      }
-
-      if (file.buffer) {
-        const mimeType = file.mimetype || "image/png";
-        const base64Image = `data:${mimeType};base64,${file.buffer.toString("base64")}`;
-        const uploaded = await cloudinary.v2.uploader.upload(base64Image, {
-          folder: "eye-loop/users",
-          resource_type: "image",
-        });
-
-        return uploaded.secure_url;
-      }
-    } finally {
-      if (file.path && fs.existsSync(file.path)) {
-        fs.unlinkSync(file.path);
-      }
+    if (file.buffer) {
+      imageBuffer = file.buffer;
+    } else {
+      throw new ApiError(
+        400,
+        "Invalid uploaded image"
+      );
     }
+
+    // const detectedType = await fileTypeFromBuffer(imageBuffer);
+
+    // if (!detectedType || !allowedTypes.includes(detectedType.mime)) {
+    //   throw new ApiError(
+    //     400,
+    //     "Only JPEG, PNG, WEBP and AVIF images are allowed"
+    //   );
+    // }
+    const detectedType = await fileTypeFromBuffer(imageBuffer);
+
+        if (
+            !detectedType ||
+            !allowedTypes.includes(detectedType.mime) ||
+            detectedType.mime !== declaredMime
+          ) {
+              throw new ApiError(
+              400,
+              "Only valid JPEG, PNG, WEBP and AVIF images are allowed"
+             );
+        }
+
+    mimeType = detectedType.mime;
   }
 
-  if (typeof imageInput === "string" && imageInput.trim()) {
+  // Method 2: Base64 JSON upload
+  else if (
+    typeof imageInput === "string" &&
+    imageInput.trim()
+  ) {
     const trimmedImage = imageInput.trim();
 
+    // Preserve existing remote image URLs
     if (
       trimmedImage.startsWith("http://") ||
       trimmedImage.startsWith("https://")
@@ -74,21 +157,56 @@ const uploadProfileImage = async (file, imageInput) => {
       return trimmedImage;
     }
 
-    if (trimmedImage.startsWith("data:image")) {
-      configureCloudinary();
-      const uploaded = await cloudinary.v2.uploader.upload(trimmedImage, {
-        folder: "eye-loop/users",
-        resource_type: "image",
-      });
+    const match = trimmedImage.match(
+      /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/
+    );
 
-      return uploaded.secure_url;
+    if (!match) {
+      throw new ApiError(400, "Invalid image format");
     }
 
-    throw new ApiError(400, "Invalid image format");
+    const declaredMime = match[1];
+    imageBuffer = Buffer.from(match[2], "base64");
+
+    if (imageBuffer.length > 5 * 1024 * 1024) {
+      throw new ApiError(400, "Image size must be below 5 MB");
+    }
+
+    const detectedType = await fileTypeFromBuffer(imageBuffer);
+
+    if (
+      !detectedType ||
+      !allowedTypes.includes(detectedType.mime) ||
+      detectedType.mime !== declaredMime
+    ) {
+      throw new ApiError(
+        400,
+        "Only valid JPEG, PNG, WEBP and AVIF images are allowed"
+      );
+    }
+
+    mimeType = detectedType.mime;
+  } else {
+    throw new ApiError(400, "Profile image is required");
   }
 
-  throw new ApiError(400, "Profile image is required");
+  // Upload validated image to Cloudinary
+  const base64Image = `data:${mimeType};base64,${imageBuffer.toString("base64")}`;
+
+  const uploaded = await cloudinary.v2.uploader.upload(
+    base64Image,
+    {
+      folder: "eye-loop/users",
+      resource_type: "image",
+      format: mimeType.split("/")[1],
+    }
+  );
+
+  return uploaded.secure_url;
 };
+
+
+
 
 // 1. Get logged-in user's profile
 const getUserProfile = asyncHandler(async (req, res) => {

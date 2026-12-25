@@ -73,10 +73,25 @@ export default function UserProfileView({
     e.target.value = ''
     if (!file) return
 
-    if (!file.type.startsWith('image/')) {
-      setImageError('Please choose a valid image file.')
-      return
-    }
+    // if (!file.type.startsWith('image/')) {
+    //   setImageError('Please choose a valid image file.')
+    //   return
+    // }
+    const allowedTypes = [
+                            'image/jpeg',
+                            'image/png',
+                            'image/webp',
+                            'image/avif',
+                        ]
+
+    if (!allowedTypes.includes(file.type)) {
+        setImageError(
+          'Only JPG, PNG, WEBP and AVIF images are allowed.'
+      )
+        return
+      }
+
+      
     if (file.size > 2 * 1024 * 1024) {
       setImageError('Please choose an image smaller than 2 MB.')
       return

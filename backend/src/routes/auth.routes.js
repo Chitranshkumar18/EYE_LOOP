@@ -1,4 +1,8 @@
 import { Router } from "express";
+import {
+  validate,
+  validateRequiredFields
+} from "../middlewares/validate.middleware.js";
 
 import {
     googleAuth,
@@ -15,8 +19,24 @@ import { verifyJWT } from "../middlewares/auth.middleware.js";
 const router = Router();
 
 // Public routes
-router.post("/register", registerUser);
-router.post("/login", loginUser);
+// Public routes
+router.post(
+  "/register",
+  validate(
+    validateRequiredFields(["fullname", "email", "password"])
+  ),
+  registerUser
+);
+
+router.post(
+  "/login",
+  validate(
+    validateRequiredFields(["email", "password"])
+  ),
+  loginUser
+);
+//router.post("/register", registerUser);
+//router.post("/login", loginUser);
 router.post("/google", googleAuth);
 router.post("/refresh-token", refreshAccessToken);
 
