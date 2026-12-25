@@ -35,7 +35,6 @@ const sendAuthResponse = (res, statusCode, user, tokens, message) => {
                 statusCode,
                 {
                     user,
-                    accessToken: tokens.accessToken,
                 },
                 message
             )
@@ -278,7 +277,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
         .json(
             new ApiResponse(
                 200,
-                { accessToken: tokens.accessToken },
+                {},
                 "Access token refreshed successfully"
             )
         );

@@ -57,6 +57,29 @@ app.use(cors({
     credentials: true,
 }));
 
+
+// CSRF protection using Origin validation
+app.use("/api/v1", (req, res, next) => {
+    const safeMethods = ["GET", "HEAD", "OPTIONS"];
+
+    if (safeMethods.includes(req.method)) {
+        return next();
+    }
+
+    const origin = req.get("Origin");
+
+    if (!origin || !allowedOrigins.includes(origin)) {
+        return res.status(403).json({
+            success: false,
+            message: "Request blocked: Invalid origin",
+        });
+    }
+
+    next();
+});
+
+
+
 ///////////////////////////////////////////////////////////////
 // Apply rate limiting to all API routes
 app.use("/api/v1", apiLimiter);
