@@ -4,6 +4,11 @@ import Message from "../models/message.model.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
+import {
+  emitNewMessage,
+  emitMessagesRead,
+  emitMessageDeleted,
+} from "../socket/socket.js";
 
 // Get authenticated user's ID
 const getUserId = (req) => {
@@ -73,6 +78,8 @@ const sendMessage = asyncHandler(async (req, res) => {
      "fullname email avatar"
   );
 
+  emitNewMessage(chat, createdMessage);
+
   return res
     .status(201)
     .json(new ApiResponse(201, createdMessage, "Message sent successfully"));
@@ -102,6 +109,7 @@ const markMessagesAsRead = asyncHandler(async (req, res) => {
 
   const chat = await getAuthorizedChat(chatId, userId);
 
+  const readAt = new Date();
   const result = await Message.updateMany(
     {
       chat: chat._id,
@@ -111,10 +119,12 @@ const markMessagesAsRead = asyncHandler(async (req, res) => {
     {
       $set: {
         isRead: true,
-        readAt: new Date(),
+        readAt,
       },
     }
   );
+
+  emitMessagesRead(chat, userId, readAt, result.modifiedCount);
 
   return res
     .status(200)
@@ -153,21 +163,39 @@ const deleteMessage = asyncHandler(async (req, res) => {
     createdAt: -1,
   });
 
+  let updatedChat;
   if (latestMessage) {
-    await Chat.findByIdAndUpdate(message.chat, {
-      $set: {
-        lastMessage: latestMessage.text,
-        lastMessageAt: latestMessage.createdAt,
+    updatedChat = await Chat.findByIdAndUpdate(
+      message.chat,
+      {
+        $set: {
+          lastMessage: latestMessage.text,
+          lastMessageAt: latestMessage.createdAt,
+        },
       },
-    });
+      { new: true }
+    );
   } else {
     const chat = await Chat.findById(message.chat).select("createdAt");
-    await Chat.findByIdAndUpdate(message.chat, {
-      $set: {
-        lastMessage: "",
-        lastMessageAt: chat?.createdAt || new Date(),
+    updatedChat = await Chat.findByIdAndUpdate(
+      message.chat,
+      {
+        $set: {
+          lastMessage: "",
+          lastMessageAt: chat?.createdAt || new Date(),
+        },
       },
-    });
+      { new: true }
+    );
+  }
+
+  if (updatedChat) {
+    emitMessageDeleted(
+      updatedChat,
+      messageId,
+      updatedChat.lastMessage,
+      updatedChat.lastMessageAt
+    );
   }
 
   return res

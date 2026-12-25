@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, MapPin, Send, CheckCircle2, MessageCircle, Loader2, Trash2 } from 'lucide-react'
+import { X, MapPin, Send, CheckCircle2, MessageCircle, Loader2, Trash2, CheckCheck } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDistance, formatPrice } from '../utils/geo'
 
@@ -43,20 +43,40 @@ export default function ChatModal({
   messages = [],
   isLoading = false,
   isSending = false,
+  isPartnerOnline = false,
+  isPartnerTyping = false,
+  onTypingChange,
   onClose,
   onSendMessage,
   onDeleteMessage,
 }) {
   const [text, setText] = useState('')
   const bottomRef = useRef(null)
+  const typingTimeoutRef = useRef(null)
+  const isTypingSentRef = useRef(false)
+
+  const stopTyping = () => {
+    if (typingTimeoutRef.current) {
+      window.clearTimeout(typingTimeoutRef.current)
+      typingTimeoutRef.current = null
+    }
+    if (isTypingSentRef.current) {
+      isTypingSentRef.current = false
+      onTypingChange?.(false)
+    }
+  }
 
   useEffect(() => {
     setText('')
+    return () => {
+      stopTyping()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, otherParticipant?._id, otherParticipant?.id])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, item?.id])
+  }, [messages.length, isPartnerTyping, item?.id])
 
   if (!item || !user) return null
 
@@ -78,11 +98,35 @@ export default function ChatModal({
     .join(' · ')
   const quickReplies = QUICK_REPLIES[intentKey] || QUICK_REPLIES.sell
 
+  const handleInputChange = (e) => {
+    const value = e.target.value
+    setText(value)
+
+    if (!value.trim()) {
+      stopTyping()
+      return
+    }
+
+    if (!isTypingSentRef.current) {
+      isTypingSentRef.current = true
+      onTypingChange?.(true)
+    }
+
+    if (typingTimeoutRef.current) {
+      window.clearTimeout(typingTimeoutRef.current)
+    }
+    typingTimeoutRef.current = window.setTimeout(() => {
+      isTypingSentRef.current = false
+      onTypingChange?.(false)
+    }, 1800)
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     const trimmed = text.trim()
     if (!trimmed || isSending) return
 
+    stopTyping()
     const sent = await onSendMessage(trimmed)
     if (sent !== false) {
       setText('')
@@ -117,12 +161,18 @@ export default function ChatModal({
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[#E6E1D8] bg-white px-4 py-3.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#22443A] text-xs font-semibold text-white">
+            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#22443A] text-xs font-semibold text-white">
               {partnerAvatar ? (
-                <img src={partnerAvatar} alt={partnerName} className="h-full w-full object-cover" />
+                <img src={partnerAvatar} alt={partnerName} className="h-full w-full rounded-full object-cover" />
               ) : (
                 partnerInitials
               )}
+              <span
+                title={isPartnerOnline ? 'Online' : 'Offline'}
+                className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
+                  isPartnerOnline ? 'bg-[#2E9E6B]' : 'bg-[#B8B0A3]'
+                }`}
+              />
             </span>
             <div className="min-w-0">
               <p className="flex items-center gap-1 truncate text-sm font-semibold text-[#171614]">
@@ -132,6 +182,18 @@ export default function ChatModal({
                 )}
               </p>
               <p className="flex items-center gap-1 truncate text-xs text-[#6C665E]">
+                {isPartnerTyping ? (
+                  <span className="font-medium italic text-[#22443A]">Typing...</span>
+                ) : (
+                  <span
+                    className={`font-medium ${
+                      isPartnerOnline ? 'text-[#2E9E6B]' : 'text-[#8C857B]'
+                    }`}
+                  >
+                    {isPartnerOnline ? 'Online' : 'Offline'}
+                  </span>
+                )}
+                <span>·</span>
                 <MessageCircle className="h-3 w-3 text-[#22443A]" />
                 <span>{intentText}</span>
                 {distanceKm != null && (
@@ -204,8 +266,19 @@ export default function ChatModal({
                   key={messageId}
                   className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                 >
-                  <span className="mb-1 px-1 text-[10px] font-medium text-[#7D766D]">
+                  <span className="mb-1 inline-flex items-center gap-1 px-1 text-[10px] font-medium text-[#7D766D]">
                     {senderLabel} · {formatTime(msg.createdAt)}
+                    {isMine && (
+                      <span
+                        title={msg.isRead ? 'Seen' : 'Delivered'}
+                        className={`inline-flex items-center gap-0.5 ${
+                          msg.isRead ? 'text-[#22443A]' : 'text-[#9C958B]'
+                        }`}
+                      >
+                        <CheckCheck className="h-3.5 w-3.5" />
+                        {msg.isRead && <span>Seen</span>}
+                      </span>
+                    )}
                   </span>
                   <div className={`flex max-w-[85%] items-center gap-1.5 ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
                     <div
@@ -233,6 +306,18 @@ export default function ChatModal({
               )
             })
           )}
+          {isPartnerTyping && (
+            <div className="flex flex-col items-start">
+              <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-[#E6E1D8] bg-white px-3.5 py-2.5 text-xs italic text-[#6C665E] shadow-xs">
+                <span>{partnerName.split(' ')[0]} is typing</span>
+                <span className="inline-flex gap-0.5">
+                  <span className="h-1 w-1 animate-bounce rounded-full bg-[#22443A] [animation-delay:-0.2s]" />
+                  <span className="h-1 w-1 animate-bounce rounded-full bg-[#22443A] [animation-delay:-0.1s]" />
+                  <span className="h-1 w-1 animate-bounce rounded-full bg-[#22443A]" />
+                </span>
+              </div>
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 
@@ -257,7 +342,7 @@ export default function ChatModal({
             <input
               type="text"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={handleInputChange}
               disabled={isSending}
               placeholder="Type your message..."
               className="h-11 flex-1 rounded-full border border-[#DDD6C9] bg-[#FAF8F5] px-4 text-sm text-[#171614] placeholder:text-[#9C958B] focus:border-[#22443A] focus:outline-none disabled:opacity-60"

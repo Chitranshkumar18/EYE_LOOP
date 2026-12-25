@@ -6,6 +6,7 @@ import { User } from "../models/user.model.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
+import { emitChatCreated } from "../socket/socket.js";
 
 
 // 1. Create a new chat between buyer and seller, or return existing chat
@@ -130,6 +131,8 @@ const createOrGetChat = asyncHandler(async (req, res) => {
   }
 
   const createdChat = await populateChat(Chat.findById(chatId));
+
+  emitChatCreated(createdChat);
 
   return res
     .status(201)

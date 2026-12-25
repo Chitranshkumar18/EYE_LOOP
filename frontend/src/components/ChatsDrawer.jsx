@@ -37,6 +37,8 @@ export default function ChatsDrawer({
   isOpen,
   user,
   chatHistory = [],
+  onlineUserIds = new Set(),
+  typingByChat = {},
   onClose,
   onOpenChat,
   onExplore,
@@ -111,6 +113,14 @@ export default function ChatsDrawer({
                 entry.otherParticipant?.avatar ||
                 entry.otherParticipant?.avatarUrl ||
                 ''
+              const otherId = String(
+                entry.otherParticipant?._id ||
+                  entry.otherParticipant?.id ||
+                  entry.item.seller?.id ||
+                  ''
+              )
+              const isOnline = otherId ? onlineUserIds.has(otherId) : false
+              const isTyping = Boolean(typingByChat[entry.chatKey])
 
               return (
                 <button
@@ -132,12 +142,18 @@ export default function ChatsDrawer({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#22443A] text-[9px] font-semibold text-white">
+                        <span className="relative flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#22443A] text-[9px] font-semibold text-white">
                           {otherAvatar ? (
-                            <img src={otherAvatar} alt={otherName} className="h-full w-full object-cover" />
+                            <img src={otherAvatar} alt={otherName} className="h-full w-full rounded-full object-cover" />
                           ) : (
                             getInitials(otherName)
                           )}
+                          <span
+                            title={isOnline ? 'Online' : 'Offline'}
+                            className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-1 ring-white ${
+                              isOnline ? 'bg-[#2E9E6B]' : 'bg-[#B8B0A3]'
+                            }`}
+                          />
                         </span>
                         <span className="truncate text-sm font-semibold text-[#171614]">
                           {otherName}
@@ -156,9 +172,15 @@ export default function ChatsDrawer({
                     </p>
 
                     <div className="mt-1.5 flex items-center justify-between gap-2">
-                      <p className="line-clamp-1 text-xs text-[#4F4A43]">
-                        {entry.lastMessage?.text || 'No messages yet'}
-                      </p>
+                      {isTyping ? (
+                        <p className="text-xs font-medium italic text-[#22443A]">
+                          Typing...
+                        </p>
+                      ) : (
+                        <p className="line-clamp-1 text-xs text-[#4F4A43]">
+                          {entry.lastMessage?.text || 'No messages yet'}
+                        </p>
+                      )}
                       {entry.unreadCount > 0 && (
                         <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#22443A] px-1.5 text-[10px] font-semibold text-white">
                           {entry.unreadCount}

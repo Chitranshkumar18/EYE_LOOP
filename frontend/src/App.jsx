@@ -21,6 +21,7 @@ import {
   deleteMessageApi,
 } from './utils/chatApi'
 import { getMyOrdersApi, markListingSoldApi } from './utils/orderApi'
+import { connectSocket, disconnectSocket, getSocket } from './utils/socketClient'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import LocationBar from './components/LocationBar'
@@ -94,6 +95,8 @@ export default function App() {
   const [activeChatMessages, setActiveChatMessages] = useState([])
   const [chatLoading, setChatLoading] = useState(false)
   const [chatSending, setChatSending] = useState(false)
+  const [onlineUserIds, setOnlineUserIds] = useState(() => new Set())
+  const [typingByChat, setTypingByChat] = useState({})
 
   // Location & filters (defaults to 15 km range around Connaught Place)
   const [activeLocation, setActiveLocation] = useState(PRESET_LOCATIONS[0])
@@ -125,6 +128,7 @@ export default function App() {
   const chatRequestRef = useRef(0)
   const activeChatIdRef = useRef(null)
   const detailRequestRef = useRef(0)
+  const typingClearTimersRef = useRef({})
 
   useEffect(() => {
     activeChatIdRef.current = activeChatId
@@ -359,37 +363,197 @@ export default function App() {
     fetchMyChats()
   }, [fetchMyChats])
 
-  // Poll active conversation messages cleanly
+  // Connect Socket.IO for real-time messaging, presence, typing, read receipts & unread counts
   useEffect(() => {
-    if (!activeChatId || !user?.id) return
+    if (!user?.id) {
+      disconnectSocket()
+      setOnlineUserIds(new Set())
+      setTypingByChat({})
+      return
+    }
 
-    const polledChatId = activeChatId
+    const socket = connectSocket()
+    if (!socket) return
 
-    const refreshMessages = async () => {
-      try {
-        const data = await getMessagesApi(polledChatId)
-        if (activeChatIdRef.current !== polledChatId) return
+    const handleConnect = () => {
+      // Re-join active chat room & resync after reconnect
+      if (activeChatIdRef.current) {
+        socket.emit('chat:join', activeChatIdRef.current)
+      }
+      fetchMyChats()
+    }
 
-        const fetched = Array.isArray(data) ? data : []
-        setActiveChatMessages(fetched)
+    const handlePresenceList = (ids = []) => {
+      setOnlineUserIds(new Set(ids.map(String)))
+    }
 
-        const hasUnreadIncoming = fetched.some((msg) => {
-          const senderId = msg.sender?._id || msg.sender?.id || msg.sender
-          return String(senderId) !== String(user.id) && !msg.isRead
-        })
+    const handlePresenceUpdate = ({ userId: targetUserId, isOnline }) => {
+      if (!targetUserId) return
+      const key = String(targetUserId)
+      setOnlineUserIds((prev) => {
+        const next = new Set(prev)
+        if (isOnline) next.add(key)
+        else next.delete(key)
+        return next
+      })
+    }
 
-        if (hasUnreadIncoming) {
-          await markMessagesReadApi(polledChatId)
-          fetchMyChats()
-        }
-      } catch (error) {
-        console.error('Message refresh error:', error)
+    const handleTypingUpdate = ({ chatId, userId: typerId, isTyping }) => {
+      if (!chatId || String(typerId) === String(user.id)) return
+      const key = String(chatId)
+
+      if (typingClearTimersRef.current[key]) {
+        window.clearTimeout(typingClearTimersRef.current[key])
+        delete typingClearTimersRef.current[key]
+      }
+
+      setTypingByChat((prev) => {
+        if (Boolean(prev[key]) === Boolean(isTyping)) return prev
+        return { ...prev, [key]: Boolean(isTyping) }
+      })
+
+      // Auto-clear dangling typing state after 4 seconds
+      if (isTyping) {
+        typingClearTimersRef.current[key] = window.setTimeout(() => {
+          setTypingByChat((prev) => ({ ...prev, [key]: false }))
+          delete typingClearTimersRef.current[key]
+        }, 4000)
       }
     }
 
-    const interval = window.setInterval(refreshMessages, 4000)
-    return () => window.clearInterval(interval)
-  }, [activeChatId, user?.id, fetchMyChats])
+    const handleNewMessage = ({ chatId, message }) => {
+      if (!chatId || !message) return
+      const targetChatId = String(chatId)
+
+      if (activeChatIdRef.current !== targetChatId) return
+
+      setActiveChatMessages((prev) => mergeMessages(prev, [message]))
+
+      const senderId = message.sender?._id || message.sender?.id || message.sender
+      if (String(senderId) !== String(user.id)) {
+        markMessagesReadApi(targetChatId).catch(() => {})
+      }
+    }
+
+    const handleMessagesRead = ({ chatId, readerId, readAt }) => {
+      if (!chatId || String(readerId) === String(user.id)) return
+      if (activeChatIdRef.current !== String(chatId)) return
+
+      setActiveChatMessages((prev) =>
+        prev.map((msg) => {
+          const senderId = msg.sender?._id || msg.sender?.id || msg.sender
+          if (String(senderId) === String(user.id) && !msg.isRead) {
+            return { ...msg, isRead: true, readAt: readAt || new Date().toISOString() }
+          }
+          return msg
+        })
+      )
+    }
+
+    const handleMessageDeleted = ({ chatId, messageId }) => {
+      if (!chatId || !messageId) return
+      if (activeChatIdRef.current !== String(chatId)) return
+
+      setActiveChatMessages((prev) =>
+        prev.filter((msg) => String(msg._id || msg.id) !== String(messageId))
+      )
+    }
+
+    const handleChatCreated = ({ chat }) => {
+      if (!chat?._id) return
+      setChats((prev) => {
+        if (prev.some((c) => String(c._id) === String(chat._id))) return prev
+        return [chat, ...prev]
+      })
+    }
+
+    const handleChatUpdated = ({
+      chatId,
+      lastMessage,
+      lastMessageAt,
+      incrementUnread,
+    }) => {
+      if (!chatId) return
+      const key = String(chatId)
+      const isViewingChat = activeChatIdRef.current === key
+
+      setChats((prev) => {
+        const index = prev.findIndex((c) => String(c._id) === key)
+        if (index === -1) {
+          fetchMyChats()
+          return prev
+        }
+
+        const existing = prev[index]
+        const nextUnread =
+          incrementUnread && !isViewingChat
+            ? Number(existing.unreadCount || 0) + 1
+            : isViewingChat
+              ? 0
+              : Number(existing.unreadCount || 0)
+
+        const updated = {
+          ...existing,
+          lastMessage: lastMessage ?? existing.lastMessage,
+          lastMessageAt: lastMessageAt || existing.lastMessageAt,
+          unreadCount: nextUnread,
+        }
+
+        const rest = prev.filter((c) => String(c._id) !== key)
+        return [updated, ...rest]
+      })
+    }
+
+    const handleChatRead = ({ chatId }) => {
+      if (!chatId) return
+      const key = String(chatId)
+      setChats((prev) =>
+        prev.map((c) =>
+          String(c._id) === key ? { ...c, unreadCount: 0 } : c
+        )
+      )
+    }
+
+    socket.on('connect', handleConnect)
+    socket.on('presence:list', handlePresenceList)
+    socket.on('presence:update', handlePresenceUpdate)
+    socket.on('typing:update', handleTypingUpdate)
+    socket.on('message:new', handleNewMessage)
+    socket.on('messages:read', handleMessagesRead)
+    socket.on('message:deleted', handleMessageDeleted)
+    socket.on('chat:created', handleChatCreated)
+    socket.on('chat:updated', handleChatUpdated)
+    socket.on('chat:read', handleChatRead)
+
+    const timers = typingClearTimersRef.current
+
+    return () => {
+      socket.off('connect', handleConnect)
+      socket.off('presence:list', handlePresenceList)
+      socket.off('presence:update', handlePresenceUpdate)
+      socket.off('typing:update', handleTypingUpdate)
+      socket.off('message:new', handleNewMessage)
+      socket.off('messages:read', handleMessagesRead)
+      socket.off('message:deleted', handleMessageDeleted)
+      socket.off('chat:created', handleChatCreated)
+      socket.off('chat:updated', handleChatUpdated)
+      socket.off('chat:read', handleChatRead)
+      Object.values(timers).forEach((t) => window.clearTimeout(t))
+      typingClearTimersRef.current = {}
+    }
+  }, [user?.id, fetchMyChats])
+
+  // Join / leave the active Socket.IO chat room
+  useEffect(() => {
+    if (!activeChatId || !user?.id) return
+    const socket = getSocket()
+    if (!socket) return
+
+    socket.emit('chat:join', activeChatId)
+    return () => {
+      socket.emit('chat:leave', activeChatId)
+    }
+  }, [activeChatId, user?.id])
 
   // Load saved items scoped strictly to the logged-in user
   useEffect(() => {
@@ -561,6 +725,22 @@ export default function App() {
     () => myChatHistory.reduce((sum, entry) => sum + (entry.unreadCount || 0), 0),
     [myChatHistory]
   )
+
+  const handleTypingChange = useCallback((isTyping) => {
+    const chatId = activeChatIdRef.current
+    const socket = getSocket()
+    if (!chatId || !socket || !socket.connected) return
+    socket.emit(isTyping ? 'typing:start' : 'typing:stop', { chatId })
+  }, [])
+
+  const activePartnerId = String(
+    activeChatPartner?._id ||
+      activeChatPartner?.id ||
+      activeChatListing?.seller?.id ||
+      ''
+  )
+  const isPartnerOnline = activePartnerId ? onlineUserIds.has(activePartnerId) : false
+  const isPartnerTyping = activeChatId ? Boolean(typingByChat[activeChatId]) : false
 
   const activeChatDistanceKm = useMemo(() => {
     if (!activeChatListing?.location) return null
@@ -893,6 +1073,9 @@ export default function App() {
     }
 
     handleCloseChat()
+    disconnectSocket()
+    setOnlineUserIds(new Set())
+    setTypingByChat({})
     setUser(null)
     setSavedIds([])
     setOrders([])
@@ -1428,6 +1611,9 @@ export default function App() {
         messages={activeChatMessages}
         isLoading={chatLoading}
         isSending={chatSending}
+        isPartnerOnline={isPartnerOnline}
+        isPartnerTyping={isPartnerTyping}
+        onTypingChange={handleTypingChange}
         onClose={handleCloseChat}
         onSendMessage={handleSendChatMessage}
         onDeleteMessage={handleDeleteChatMessage}
@@ -1437,6 +1623,8 @@ export default function App() {
         isOpen={Boolean(chatsDrawerOpen && user)}
         user={user}
         chatHistory={myChatHistory}
+        onlineUserIds={onlineUserIds}
+        typingByChat={typingByChat}
         onClose={() => setChatsDrawerOpen(false)}
         onOpenChat={handleOpenExistingChat}
         onExplore={() => handleJumpTo('catalog')}

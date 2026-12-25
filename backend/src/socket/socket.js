@@ -1,0 +1,249 @@
+import { Server } from "socket.io";
+import jwt from "jsonwebtoken";
+import { User } from "../models/user.model.js";
+import Chat from "../models/chat.model.js";
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "https://eye-loop.vercel.app",
+];
+
+// userId -> Set<socketId> (multi-tab safe)
+const onlineUsers = new Map();
+
+let ioInstance = null;
+
+function parseCookies(cookieHeader = "") {
+  const cookies = {};
+  if (!cookieHeader) return cookies;
+
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    cookies[key] = decodeURIComponent(val);
+  }
+
+  return cookies;
+}
+
+export function initSocket(httpServer) {
+  ioInstance = new Server(httpServer, {
+    cors: {
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error("Not allowed by Socket.IO CORS"));
+      },
+      credentials: true,
+    },
+    transports: ["websocket", "polling"],
+  });
+
+  // Authenticate every socket connection via HttpOnly accessToken cookie
+  ioInstance.use(async (socket, next) => {
+    try {
+      const cookies = parseCookies(socket.handshake.headers.cookie);
+      const token = cookies.accessToken || socket.handshake.auth?.token;
+
+      if (!token) {
+        return next(new Error("Unauthorized: missing access token"));
+      }
+
+      const decoded = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
+      const user = await User.findById(decoded._id).select("_id fullname isActive");
+
+      if (!user || user.isActive === false) {
+        return next(new Error("Unauthorized: invalid user"));
+      }
+
+      socket.userId = String(user._id);
+      socket.userName = user.fullname || "User";
+      next();
+    } catch {
+      next(new Error("Unauthorized: invalid or expired access token"));
+    }
+  });
+
+  ioInstance.on("connection", (socket) => {
+    const userId = socket.userId;
+
+    // Join personal room for instant chat-list and unread-count updates
+    socket.join(`user:${userId}`);
+
+    // Track online presence across multiple browser tabs
+    const existingSockets = onlineUsers.get(userId);
+    const wasOffline = !existingSockets || existingSockets.size === 0;
+    const socketsSet = existingSockets || new Set();
+    socketsSet.add(socket.id);
+    onlineUsers.set(userId, socketsSet);
+
+    // Send full list of currently online user IDs to this socket
+    socket.emit("presence:list", Array.from(onlineUsers.keys()));
+
+    if (wasOffline) {
+      ioInstance.emit("presence:update", {
+        userId,
+        isOnline: true,
+      });
+    }
+
+    // Join a specific chat room after verifying participation
+    socket.on("chat:join", async (chatId) => {
+      try {
+        if (!chatId || typeof chatId !== "string") return;
+        const chat = await Chat.findById(chatId).select("participants").lean();
+        if (!chat) return;
+
+        const isParticipant = chat.participants.some(
+          (id) => String(id) === userId
+        );
+        if (!isParticipant) return;
+
+        socket.join(`chat:${chatId}`);
+      } catch (err) {
+        console.error("[socket] chat:join error:", err?.message);
+      }
+    });
+
+    // Leave a chat room and clear any active typing indicator
+    socket.on("chat:leave", (chatId) => {
+      if (!chatId || typeof chatId !== "string") return;
+      socket.leave(`chat:${chatId}`);
+      socket.to(`chat:${chatId}`).emit("typing:update", {
+        chatId,
+        userId,
+        userName: socket.userName,
+        isTyping: false,
+      });
+    });
+
+    // Relay typing status only to other participants inside the joined room
+    socket.on("typing:start", ({ chatId } = {}) => {
+      if (!chatId || !socket.rooms.has(`chat:${chatId}`)) return;
+      socket.to(`chat:${chatId}`).emit("typing:update", {
+        chatId,
+        userId,
+        userName: socket.userName,
+        isTyping: true,
+      });
+    });
+
+    socket.on("typing:stop", ({ chatId } = {}) => {
+      if (!chatId || !socket.rooms.has(`chat:${chatId}`)) return;
+      socket.to(`chat:${chatId}`).emit("typing:update", {
+        chatId,
+        userId,
+        userName: socket.userName,
+        isTyping: false,
+      });
+    });
+
+    // Clean up presence on disconnect
+    socket.on("disconnect", () => {
+      const userSockets = onlineUsers.get(userId);
+      if (userSockets) {
+        userSockets.delete(socket.id);
+        if (userSockets.size === 0) {
+          onlineUsers.delete(userId);
+          ioInstance.emit("presence:update", {
+            userId,
+            isOnline: false,
+            lastSeenAt: new Date().toISOString(),
+          });
+        }
+      }
+    });
+  });
+
+  return ioInstance;
+}
+
+export function getIO() {
+  return ioInstance;
+}
+
+// Helper: emit a newly created message + chat-list update to all participants
+export function emitNewMessage(chat, message) {
+  if (!ioInstance || !chat || !message) return;
+
+  const chatId = String(chat._id);
+  const senderId = String(message.sender?._id || message.sender);
+
+  ioInstance.to(`chat:${chatId}`).emit("message:new", {
+    chatId,
+    message,
+  });
+
+  for (const participant of chat.participants || []) {
+    const participantId = String(participant._id || participant);
+    ioInstance.to(`user:${participantId}`).emit("chat:updated", {
+      chatId,
+      lastMessage: message.text,
+      lastMessageAt: message.createdAt || new Date().toISOString(),
+      senderId,
+      incrementUnread: participantId !== senderId,
+    });
+  }
+}
+
+// Helper: emit read receipt when a participant marks messages as read
+export function emitMessagesRead(chat, readerId, readAt, modifiedCount) {
+  if (!ioInstance || !chat) return;
+
+  const chatId = String(chat._id);
+  const payload = {
+    chatId,
+    readerId: String(readerId),
+    readAt: readAt instanceof Date ? readAt.toISOString() : readAt,
+  };
+
+  if (modifiedCount > 0) {
+    ioInstance.to(`chat:${chatId}`).emit("messages:read", payload);
+  }
+
+  // Always sync unread count cleared across the reader's tabs
+  ioInstance.to(`user:${String(readerId)}`).emit("chat:read", { chatId });
+}
+
+// Helper: emit deleted message + synced lastMessage metadata
+export function emitMessageDeleted(chat, messageId, lastMessage, lastMessageAt) {
+  if (!ioInstance || !chat) return;
+
+  const chatId = String(chat._id);
+  ioInstance.to(`chat:${chatId}`).emit("message:deleted", {
+    chatId,
+    messageId: String(messageId),
+  });
+
+  for (const participant of chat.participants || []) {
+    const participantId = String(participant._id || participant);
+    ioInstance.to(`user:${participantId}`).emit("chat:updated", {
+      chatId,
+      lastMessage: lastMessage || "",
+      lastMessageAt:
+        lastMessageAt instanceof Date
+          ? lastMessageAt.toISOString()
+          : lastMessageAt || new Date().toISOString(),
+      incrementUnread: false,
+    });
+  }
+}
+
+// Helper: emit newly created conversation so it appears immediately in both users' chat lists
+export function emitChatCreated(chat) {
+  if (!ioInstance || !chat) return;
+
+  for (const participant of chat.participants || []) {
+    const participantId = String(participant._id || participant);
+    ioInstance.to(`user:${participantId}`).emit("chat:created", {
+      chat: {
+        ...chat.toObject(),
+        unreadCount: 0,
+      },
+    });
+  }
+}
