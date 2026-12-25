@@ -52,7 +52,9 @@ app.use(cors({
             return callback(null, true);
         }
 
-        return callback(new Error("Not allowed by CORS"));
+        const corsError = new Error("Not allowed by CORS");
+        corsError.statusCode = 403;
+        return callback(corsError);
     },
     credentials: true,
 }));
