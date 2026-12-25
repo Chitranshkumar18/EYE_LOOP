@@ -31,6 +31,7 @@ import AuthModal from './components/AuthModal'
 import UploadModal from './components/UploadModal'
 import ChatModal from './components/ChatModal'
 import MyActivityDrawer from './components/MyActivityDrawer'
+import ChatsDrawer from './components/ChatsDrawer'
 import UserProfileView from './components/UserProfileView'
 import Footer from './components/Footer'
 import Toast from './components/Toast'
@@ -112,6 +113,7 @@ export default function App() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [isDeletingListing, setIsDeletingListing] = useState(false)
   const [activityDrawer, setActivityDrawer] = useState({ open: false, tab: 'saved' })
+  const [chatsDrawerOpen, setChatsDrawerOpen] = useState(false)
   const [profileView, setProfileView] = useState({ open: false, tab: 'listings' })
   const [pendingAction, setPendingAction] = useState(null)
   const [toast, setToast] = useState(null)
@@ -160,6 +162,8 @@ export default function App() {
         setSelectedListingDetail(null)
       } else if (activityDrawer.open) {
         setActivityDrawer((prev) => ({ ...prev, open: false }))
+      } else if (chatsDrawerOpen) {
+        setChatsDrawerOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -172,6 +176,7 @@ export default function App() {
     activeChatListing,
     selectedListingId,
     activityDrawer.open,
+    chatsDrawerOpen,
     handleCloseChat,
   ])
 
@@ -473,6 +478,11 @@ export default function App() {
       .filter(Boolean)
   }, [chats, user])
 
+  const unreadChatCount = useMemo(
+    () => myChatHistory.reduce((sum, entry) => sum + (entry.unreadCount || 0), 0),
+    [myChatHistory]
+  )
+
   const activeChatDistanceKm = useMemo(() => {
     if (!activeChatListing?.location) return null
     return calculateDistanceKm(
@@ -737,6 +747,10 @@ export default function App() {
     if (pendingAction?.type === 'upload') {
       setPendingAction(null)
       setUploadOpen(true)
+    } else if (pendingAction?.type === 'chats') {
+      setPendingAction(null)
+      fetchMyChats()
+      setChatsDrawerOpen(true)
     } else if (pendingAction?.type === 'transaction') {
       const targetId = pendingAction.listingId
       setPendingAction(null)
@@ -766,9 +780,24 @@ export default function App() {
     setUploadOpen(false)
     setEditingListing(null)
     setDeleteTarget(null)
+    setChatsDrawerOpen(false)
     setActivityDrawer((prev) => ({ ...prev, open: false }))
     setProfileView({ open: false, tab: 'listings' })
     showToast('You have signed out.', 'info')
+  }
+
+  const handleOpenChats = () => {
+    if (!user) {
+      setPendingAction({ type: 'chats' })
+      setAuthModal({
+        open: true,
+        mode: 'login',
+        reason: 'Sign in to view your chats and messages.',
+      })
+      return
+    }
+    fetchMyChats()
+    setChatsDrawerOpen(true)
   }
 
   const handleOpenProfile = (tab = 'listings') => {
@@ -966,12 +995,14 @@ export default function App() {
         activeLocation={activeLocation}
         radiusKm={radiusKm}
         savedCount={savedIds.length}
-        myActivityCount={myListings.length + myOrders.length + myChatHistory.length}
+        myActivityCount={myListings.length + myOrders.length}
+        unreadChatCount={unreadChatCount}
         onOpenAuth={(mode, reason) => setAuthModal({ open: true, mode, reason })}
         onLogout={handleLogout}
         onOpenUpload={handleOpenUpload}
         onOpenActivity={(tab) => setActivityDrawer({ open: true, tab })}
         onOpenProfile={handleOpenProfile}
+        onOpenChats={handleOpenChats}
         onJumpTo={handleJumpTo}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -1209,6 +1240,15 @@ export default function App() {
         onClose={handleCloseChat}
         onSendMessage={handleSendChatMessage}
         onDeleteMessage={handleDeleteChatMessage}
+      />
+
+      <ChatsDrawer
+        isOpen={Boolean(chatsDrawerOpen && user)}
+        user={user}
+        chatHistory={myChatHistory}
+        onClose={() => setChatsDrawerOpen(false)}
+        onOpenChat={handleOpenExistingChat}
+        onExplore={() => handleJumpTo('catalog')}
       />
 
       <MyActivityDrawer

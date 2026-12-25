@@ -7,7 +7,6 @@ import {
   Heart,
   Mail,
   MapPin,
-  MessageCircle,
   Package,
   Pencil,
   Phone,
@@ -60,7 +59,7 @@ export default function UserProfileView({
 
   if (!user) return null
 
-  const totalHistoryCount = orders.length + chatHistory.length
+  const totalHistoryCount = orders.length
 
   const handleImageChange = (e) => {
     const file = e.target.files?.[0]
@@ -547,69 +546,12 @@ export default function UserProfileView({
             <EmptyPanel
               icon={ShoppingBag}
               title="No order history yet"
-              description="When you buy, exchange, donate, or start a chat with a seller, your history will appear here."
+              description="When you buy, exchange, or request a donation, your order history will appear here."
               actionLabel="Explore Nearby Glasses"
               onAction={onBack}
             />
           ) : (
             <div className="space-y-3.5">
-              {/* Chat-based inquiries / conversations */}
-              {chatHistory.map((entry) => (
-                <div
-                  key={entry.chatKey}
-                  className="flex flex-col gap-4 rounded-[22px] border border-[#E6E1D8] bg-white p-4 sm:flex-row sm:items-center sm:p-5"
-                >
-                  <EyewearArt
-                    frameStyle={entry.item.frameStyle}
-                    imageUrl={entry.item.imageUrl}
-                    alt={entry.item.title}
-                    className="h-20 w-full shrink-0 rounded-xl sm:w-28"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF3F1] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#22443A]">
-                        <MessageCircle className="h-3 w-3" />
-                        {INTENT_LABELS[entry.item.intent] || 'Inquiry'} · Chat Started
-                      </span>
-                      <span className="text-[11px] text-[#8C857B]">
-                        {formatDate(entry.lastMessage?.createdAt)}
-                      </span>
-                    </div>
-                    <h3 className="mt-1.5 truncate text-base font-semibold text-[#171614]">
-                      {entry.item.title}
-                    </h3>
-                    <p className="text-xs text-[#6C665E]">
-                      {entry.item.company} ·{' '}
-                      {entry.otherParticipant?.fullname || entry.otherParticipant?.name
-                        ? `With: ${entry.otherParticipant.fullname || entry.otherParticipant.name}`
-                        : `Seller: ${entry.item.seller?.name}`}{' '}
-                      · {entry.item.location?.area}
-                    </p>
-                    {entry.lastMessage?.text && (
-                      <p className="mt-2 line-clamp-1 rounded-lg bg-[#FAF8F5] px-3 py-1.5 text-xs text-[#4F4A43]">
-                        {entry.lastMessage.senderName && (
-                          <strong className="font-medium">{entry.lastMessage.senderName}: </strong>
-                        )}
-                        {entry.lastMessage.text}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
-                    <span className="text-base font-semibold text-[#22443A]">
-                      {formatPrice(entry.item.price, entry.item.intent)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenChat(entry)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#22443A] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#18322B] cursor-pointer"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      {entry.unreadCount > 0 ? `Open Chat (${entry.unreadCount} new)` : 'Open Chat'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-
               {/* Past recorded orders */}
               {orders.map((order) => (
                 <div

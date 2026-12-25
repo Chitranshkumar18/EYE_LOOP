@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles, Sun, Moon, ShoppingBag, Loader2 } from 'lucide-react'
+import { MapPin, Plus, Heart, Menu, X, User, LogOut, Package, Sparkles, Sun, Moon, ShoppingBag, Loader2, MessageCircle } from 'lucide-react'
 
 export default function Navbar({
   user,
@@ -8,11 +8,13 @@ export default function Navbar({
   radiusKm,
   savedCount,
   myActivityCount,
+  unreadChatCount = 0,
   onOpenAuth,
   onLogout,
   onOpenUpload,
   onOpenActivity,
   onOpenProfile,
+  onOpenChats,
   onJumpTo,
   theme = 'light',
   onToggleTheme,
@@ -72,6 +74,23 @@ export default function Navbar({
 
         {/* Right Actions */}
         <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Chat button (between Donate and theme toggle icon) */}
+          <button
+            type="button"
+            onClick={onOpenChats}
+            aria-label="Chats"
+            title="Chats"
+            className="relative flex h-9 items-center gap-1.5 rounded-full border border-[#E2DCD1] bg-white px-3 text-sm font-medium text-[#3C3833] transition hover:border-[#22443A]/40 hover:text-[#171614] cursor-pointer"
+          >
+            <MessageCircle className="h-4 w-4 text-[#22443A]" />
+            <span className="hidden sm:inline">Chat</span>
+            {user && unreadChatCount > 0 && (
+              <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#22443A] px-1 text-[10px] font-semibold text-white">
+                {unreadChatCount}
+              </span>
+            )}
+          </button>
+
           {/* Theme toggle button (placed between Donate and location badge) */}
           <button
             type="button"
@@ -300,6 +319,24 @@ export default function Navbar({
                     <p className="truncate text-xs text-[#6C665E]">{user.email}</p>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false)
+                    onOpenChats?.()
+                  }}
+                  className="flex items-center justify-between rounded-xl bg-white px-3 py-2.5 text-sm font-medium text-[#171614] border border-[#E6E1D8]"
+                >
+                  <span className="flex items-center gap-2">
+                    <MessageCircle className="h-4 w-4 text-[#22443A]" />
+                    Chats
+                  </span>
+                  {unreadChatCount > 0 && (
+                    <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#22443A] px-1.5 text-[10px] font-semibold text-white">
+                      {unreadChatCount}
+                    </span>
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
