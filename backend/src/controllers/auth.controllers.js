@@ -309,6 +309,7 @@ const changeCurrentPassword = asyncHandler(async (req, res) => {
     }
 
     user.password = newPassword;
+    user.refreshToken = null;
     await user.save();
 
     return res.status(200).json(

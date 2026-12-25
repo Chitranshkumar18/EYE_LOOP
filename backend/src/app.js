@@ -9,6 +9,7 @@ import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/auth.routes.js";
 import helmet from "helmet";
+import { apiLimiter } from "./middlewares/rateLimit.middleware.js";
 
 dotenv.config();
 
@@ -55,6 +56,11 @@ app.use(cors({
     },
     credentials: true,
 }));
+
+///////////////////////////////////////////////////////////////
+// Apply rate limiting to all API routes
+app.use("/api/v1", apiLimiter);
+//////////////////////////////////////////////
 
 app.use(express.json({ limit: "15mb" }));
 app.use(cookieParser());

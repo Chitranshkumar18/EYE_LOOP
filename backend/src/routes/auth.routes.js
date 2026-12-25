@@ -13,8 +13,14 @@ import {
     changeCurrentPassword,
     getCurrentUser,
 } from "../controllers/auth.controllers.js";
-
 import { verifyJWT } from "../middlewares/auth.middleware.js";
+import {
+    loginLimiter,
+    registerLimiter,
+    googleAuthLimiter,
+    refreshTokenLimiter,
+    passwordChangeLimiter
+} from "../middlewares/rateLimit.middleware.js";
 
 const router = Router();
 
@@ -22,6 +28,7 @@ const router = Router();
 // Public routes
 router.post(
   "/register",
+  registerLimiter,
   validate(
     validateRequiredFields(["fullname", "email", "password"])
   ),
@@ -30,19 +37,34 @@ router.post(
 
 router.post(
   "/login",
+  loginLimiter,
   validate(
     validateRequiredFields(["email", "password"])
   ),
   loginUser
 );
-//router.post("/register", registerUser);
-//router.post("/login", loginUser);
-router.post("/google", googleAuth);
-router.post("/refresh-token", refreshAccessToken);
+/////////////////////////////
+router.post(
+    "/google",
+    googleAuthLimiter,
+    googleAuth
+);
 
+
+router.post(
+    "/refresh-token",
+    refreshTokenLimiter,
+    refreshAccessToken
+);
+
+router.patch(
+    "/change-password",
+    verifyJWT,
+    passwordChangeLimiter,
+    changeCurrentPassword
+);
 // Protected routes
 router.post("/logout", verifyJWT, logoutUser);
 router.get("/me", verifyJWT, getCurrentUser);
-router.patch("/change-password", verifyJWT, changeCurrentPassword);
 
 export default router;
