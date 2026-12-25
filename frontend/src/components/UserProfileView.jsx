@@ -305,7 +305,7 @@ export default function UserProfileView({
         </div>
 
         {/* Summary Stat Cards (click to switch tab) */}
-        <div className="mt-7 grid grid-cols-3 gap-3 border-t border-[#EFEBE4] pt-6 sm:gap-4">
+        <div className="mt-7 grid grid-cols-3 gap-2 border-t border-[#EFEBE4] pt-6 sm:gap-4">
           {[
             { id: 'listings', label: 'My Listings', count: myListings.length, icon: Package },
             { id: 'saved', label: 'Saved Frames', count: savedListings.length, icon: Heart },
@@ -317,19 +317,19 @@ export default function UserProfileView({
                 key={id}
                 type="button"
                 onClick={() => selectTab(id)}
-                className={`rounded-2xl border p-3.5 text-left transition sm:p-4 cursor-pointer ${
+                className={`rounded-2xl border p-2.5 text-left transition sm:p-4 cursor-pointer ${
                   active
                     ? 'border-[#22443A] bg-[#EEF3F1]'
                     : 'border-[#ECE7DE] bg-[#FAF8F5] hover:border-[#CFC7B9]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[#5C564E] sm:text-xs">{label}</span>
+                <div className="flex items-center justify-between gap-1 sm:gap-2">
+                  <span className="text-[11px] font-medium leading-tight text-[#5C564E] sm:text-xs">{label}</span>
                   <Icon
-                    className={`h-4 w-4 ${active ? 'text-[#22443A]' : 'text-[#8C857B]'}`}
+                    className={`hidden h-4 w-4 shrink-0 sm:block ${active ? 'text-[#22443A]' : 'text-[#8C857B]'}`}
                   />
                 </div>
-                <p className="mt-1.5 font-mono text-xl font-semibold text-[#171614] sm:text-2xl">
+                <p className="mt-1.5 font-mono text-lg font-semibold text-[#171614] sm:text-2xl">
                   {count}
                 </p>
               </button>
@@ -341,23 +341,24 @@ export default function UserProfileView({
       {/* Tab Content */}
       <div className="mt-8">
         {/* Tabs Header */}
-        <div className="mb-5 inline-flex w-full overflow-x-auto no-scrollbar rounded-full border border-[#E6E1D8] bg-[#F3F0EA] p-1 sm:w-auto">
+        <div className="mb-5 grid w-full grid-cols-3 rounded-full border border-[#E6E1D8] bg-[#F3F0EA] p-1 sm:inline-flex sm:w-auto">
           {[
-            { id: 'listings', label: `My Listings (${myListings.length})` },
-            { id: 'saved', label: `Saved (${savedListings.length})` },
-            { id: 'orders', label: `Order History (${totalHistoryCount})` },
+            { id: 'listings', label: `Listings (${myListings.length})`, fullLabel: `My Listings (${myListings.length})` },
+            { id: 'saved', label: `Saved (${savedListings.length})`, fullLabel: `Saved (${savedListings.length})` },
+            { id: 'orders', label: `Orders (${totalHistoryCount})`, fullLabel: `Order History (${totalHistoryCount})` },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => selectTab(tab.id)}
-              className={`flex-1 whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition sm:flex-none sm:text-sm cursor-pointer ${
+              className={`whitespace-nowrap rounded-full px-2 py-2 text-center text-[11px] font-semibold transition sm:flex-none sm:px-4 sm:text-sm cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-white text-[#171614] shadow-sm'
                   : 'text-[#6C665E] hover:text-[#171614]'
               }`}
             >
-              {tab.label}
+              <span className="sm:hidden">{tab.label}</span>
+              <span className="hidden sm:inline">{tab.fullLabel}</span>
             </button>
           ))}
         </div>
@@ -444,11 +445,11 @@ export default function UserProfileView({
                       )}
 
                       <div className="mt-auto pt-4">
-                        <div className="flex items-center justify-between gap-2 border-t border-[#F0ECE4] pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0ECE4] pt-3">
                           <span className="text-base font-semibold text-[#171614]">
                             {formatPrice(item.price, item.intent)}
                           </span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {item.status === 'available' ? (
                               <button
                                 type="button"

@@ -32,7 +32,7 @@ export default function LocationBar({
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#EEF3F1] text-[#22443A]">
                 <MapPin className="h-4.5 w-4.5" />
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#6C665E]">
                   Your Neighborhood
                 </p>
@@ -43,7 +43,7 @@ export default function LocationBar({
                     if (found) onSelectPreset(found)
                   }}
                   aria-label="Select neighborhood location"
-                  className="mt-0.5 bg-transparent pr-2 text-sm font-semibold text-[#171614] focus:outline-none cursor-pointer"
+                  className="mt-0.5 w-full max-w-full truncate bg-transparent pr-2 text-sm font-semibold text-[#171614] focus:outline-none cursor-pointer"
                 >
                   {activeLocation.id === 'gps' && (
                     <option value="gps">{activeLocation.area} (Live GPS)</option>

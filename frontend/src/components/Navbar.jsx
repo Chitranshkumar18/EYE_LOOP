@@ -32,7 +32,7 @@ export default function Navbar({
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#E6E1D8]/80 bg-[#FAF8F5]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-3 sm:px-6 lg:px-8">
         {/* Brand */}
         <a
           href="/"
@@ -43,28 +43,28 @@ export default function Navbar({
             if (onGoHome) onGoHome()
             else window.scrollTo({ top: 0, behavior: 'smooth' })
           }}
-          className="flex items-center gap-2.5 shrink-0"
+          className="flex items-center gap-2 sm:gap-2.5 shrink-0"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#171614] text-[#FAF8F5] shadow-sm">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#171614] text-[#FAF8F5] shadow-sm sm:h-9 sm:w-9">
             {/* Minimalist eyeglasses brand mark */}
-            <svg viewBox="0 0 28 14" className="h-3.5 w-6" fill="none" stroke="currentColor" strokeWidth="1.9">
+            <svg viewBox="0 0 28 14" className="h-3 w-5 sm:h-3.5 sm:w-6" fill="none" stroke="currentColor" strokeWidth="1.9">
               <circle cx="7" cy="7" r="4.5" />
               <circle cx="21" cy="7" r="4.5" />
               <path d="M11.5 6.8 Q14 4.8 16.5 6.8" strokeLinecap="round" />
             </svg>
           </span>
           <div className="flex flex-col leading-none">
-            <span className="text-[15px] font-semibold tracking-[0.14em] text-[#171614]">
+            <span className="whitespace-nowrap text-sm font-semibold tracking-[0.14em] text-[#171614] sm:text-[15px]">
               EYE LOOP
             </span>
-            <span className="mt-0.5 text-[10px] tracking-[0.12em] uppercase text-[#6C665E]">
+            <span className="mt-0.5 hidden whitespace-nowrap text-[10px] tracking-[0.12em] uppercase text-[#6C665E] sm:block">
               Optical Exchange
             </span>
           </div>
         </a>
 
         {/* Desktop Nav */}
-        <nav className="hidden items-center gap-1.5 md:flex" aria-label="Primary navigation">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary navigation">
           {navLinks.map((item) => {
             const isActive = activeNav === item.id
             return (
@@ -73,7 +73,7 @@ export default function Navbar({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onJumpTo(item.id)}
-                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
+                className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-[#EEF3F1] text-[#22443A]'
                     : 'text-[#56514A] hover:bg-[#F3F0EA] hover:text-[#171614]'
@@ -86,7 +86,7 @@ export default function Navbar({
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:gap-2.5">
           {/* Chat button (between Donate and theme toggle icon) */}
           <button
             type="button"
@@ -94,7 +94,7 @@ export default function Navbar({
             aria-label="Chats"
             aria-current={activeNav === 'chats' ? 'page' : undefined}
             title="Chats"
-            className={`relative flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition cursor-pointer ${
+            className={`relative flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-sm font-medium transition sm:px-3 cursor-pointer ${
               activeNav === 'chats'
                 ? 'border-[#22443A] bg-[#EEF3F1] text-[#22443A]'
                 : 'border-[#E2DCD1] bg-white text-[#3C3833] hover:border-[#22443A]/40 hover:text-[#171614]'
@@ -115,7 +115,7 @@ export default function Navbar({
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2DCD1] bg-white text-[#3C3833] transition hover:border-[#22443A]/40 hover:text-[#171614] cursor-pointer"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2DCD1] bg-white text-[#3C3833] transition hover:border-[#22443A]/40 hover:text-[#171614] cursor-pointer"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4 text-[#E2B078]" />
@@ -128,7 +128,7 @@ export default function Navbar({
           <button
             type="button"
             onClick={() => onJumpTo('location-bar')}
-            className="hidden items-center gap-1.5 rounded-full border border-[#E2DCD1] bg-white px-3 py-1.5 text-xs font-medium text-[#3C3833] transition hover:border-[#22443A]/40 lg:flex cursor-pointer"
+            className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E2DCD1] bg-white px-3 py-1.5 text-xs font-medium text-[#3C3833] transition hover:border-[#22443A]/40 xl:flex cursor-pointer"
             title="Change location & distance radius"
           >
             <MapPin className="h-3.5 w-3.5 text-[#22443A]" />
@@ -143,7 +143,7 @@ export default function Navbar({
           <button
             type="button"
             onClick={() => onOpenActivity('saved')}
-            className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[#E2DCD1] bg-white text-[#3C3833] transition hover:border-[#171614]/30 hover:text-[#171614] cursor-pointer"
+            className="relative hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2DCD1] bg-white text-[#3C3833] transition hover:border-[#171614]/30 hover:text-[#171614] sm:flex cursor-pointer"
             aria-label="Saved glasses"
           >
             <Heart className="h-4 w-4" />
@@ -272,17 +272,18 @@ export default function Navbar({
           <button
             type="button"
             onClick={onOpenUpload}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#22443A] px-3.5 text-sm font-medium text-[#FAF8F5] shadow-sm transition hover:bg-[#18322B] sm:px-4 cursor-pointer"
+            aria-label="List Glasses"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#22443A] text-sm font-medium text-[#FAF8F5] shadow-sm transition hover:bg-[#18322B] sm:w-auto sm:px-4 cursor-pointer"
           >
-            <Plus className="h-4 w-4" />
-            <span className="hidden xs:inline sm:inline">List Glasses</span>
+            <Plus className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">List Glasses</span>
           </button>
 
-          {/* Mobile Menu Toggle */}
+          {/* Mobile / Tablet Menu Toggle */}
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2DCD1] bg-white text-[#171614] md:hidden cursor-pointer"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2DCD1] bg-white text-[#171614] lg:hidden cursor-pointer"
             aria-label="Toggle menu"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -290,9 +291,9 @@ export default function Navbar({
         </div>
       </div>
 
-      {/* Mobile Dropdown */}
+      {/* Mobile / Tablet Dropdown */}
       {mobileOpen && (
-        <div className="border-t border-[#E6E1D8] bg-[#FAF8F5] px-4 py-4 md:hidden">
+        <div className="border-t border-[#E6E1D8] bg-[#FAF8F5] px-4 py-4 lg:hidden">
           <div className="flex flex-col gap-1">
             {navLinks.map((item) => {
               const isActive = activeNav === item.id
@@ -325,6 +326,20 @@ export default function Navbar({
             >
               <MapPin className="h-4 w-4" />
               {activeLocation.area} · Within {radiusKm === 100 ? 'All' : `${radiusKm} km`}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false)
+                onOpenActivity('saved')
+              }}
+              className="flex items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[#171614] hover:bg-[#EFECE5] sm:hidden"
+            >
+              <span className="flex items-center gap-2">
+                <Heart className="h-4 w-4 text-[#A66E38]" />
+                Saved Frames
+              </span>
+              <span className="text-xs text-[#6C665E]">{savedCount}</span>
             </button>
           </div>
 

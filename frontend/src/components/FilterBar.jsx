@@ -39,7 +39,7 @@ export default function FilterBar({
                   key={item.id}
                   type="button"
                   onClick={() => onChangeCategory(item.id)}
-                  className={`flex-1 whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium transition sm:text-sm md:flex-none cursor-pointer ${
+                  className={`flex-1 whitespace-nowrap rounded-full px-2.5 py-2 text-[11px] font-medium transition sm:px-4 sm:text-sm md:flex-none cursor-pointer ${
                     active
                       ? 'bg-white text-[#171614] shadow-sm'
                       : 'text-[#6C665E] hover:text-[#171614]'
