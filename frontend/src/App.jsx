@@ -184,18 +184,18 @@ export default function App() {
         setCategory('all')
         setActiveNav('donate-filter')
         setTimeout(() => {
-          document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          document.getElementById('Home')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }, 60)
       } else if (hash === '#nearby-radar') {
         setActiveNav('nearby-radar')
         setTimeout(() => {
           document.getElementById('nearby-radar')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }, 60)
-      } else if (hash === '#catalog') {
+      } else if (hash === '#Home') {
         setIntent('all')
-        setActiveNav('catalog')
+        setActiveNav('Home')
         setTimeout(() => {
-          document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          document.getElementById('Home')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }, 60)
       } else {
         setActiveNav('home')
@@ -793,12 +793,12 @@ export default function App() {
         setIntent('donate')
         setCategory('all')
         setActiveNav('donate-filter')
-        document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        document.getElementById('Home')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         return
       }
-      if (targetId === 'catalog') {
+      if (targetId === 'Home') {
         setIntent('all')
-        setActiveNav('catalog')
+        setActiveNav('Home')
       } else if (targetId === 'nearby-radar') {
         setActiveNav('nearby-radar')
       }
@@ -1260,7 +1260,7 @@ export default function App() {
         setIntent('all')
         showToast('Listing published successfully!')
         setTimeout(() => {
-          document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          document.getElementById('Home')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }, 150)
       }
 
@@ -1415,7 +1415,7 @@ export default function App() {
               onSelectListing={handleSelectListing}
               onUseMyLocation={handleUseMyLocation}
               isLocating={isLocating}
-              onExplore={() => handleJumpTo('catalog')}
+              onExplore={() => handleJumpTo('Home')}
               onOpenUpload={handleOpenUpload}
             />
 
@@ -1627,7 +1627,7 @@ export default function App() {
         typingByChat={typingByChat}
         onClose={() => setChatsDrawerOpen(false)}
         onOpenChat={handleOpenExistingChat}
-        onExplore={() => handleJumpTo('catalog')}
+        onExplore={() => handleJumpTo('Home')}
       />
 
       <MyActivityDrawer

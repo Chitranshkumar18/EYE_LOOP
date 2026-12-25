@@ -25,7 +25,7 @@ export default function Navbar({
   const [userMenuOpen, setUserMenuOpen] = useState(false)
 
   const navLinks = [
-    { label: 'Explore', id: 'catalog' },
+    { label: 'Explore', id: 'Home' },
     { label: 'Nearby Radar', id: 'nearby-radar' },
     { label: 'Donate', id: 'donate-filter' },
   ]

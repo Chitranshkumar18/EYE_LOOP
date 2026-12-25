@@ -26,7 +26,7 @@ export default function FilterBar({
   hasActiveFilters,
 }) {
   return (
-    <div id="catalog" className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+    <div id="Home" className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
       <div className="flex flex-col gap-4">
         {/* Top Row: Category Underline Tabs + Search + Sort */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

@@ -29,7 +29,7 @@ export default function Footer({ totalListings, donateCount, onOpenUpload, onJum
               </p>
               <ul className="mt-3 space-y-2 text-[#6C665E]">
                 <li>
-                  <button type="button" onClick={() => onJumpTo('catalog')} className="hover:text-[#171614] cursor-pointer">
+                  <button type="button" onClick={() => onJumpTo('Home')} className="hover:text-[#171614] cursor-pointer">
                     All Glasses ({totalListings})
                   </button>
                 </li>
