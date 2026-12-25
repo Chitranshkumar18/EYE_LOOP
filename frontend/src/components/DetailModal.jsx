@@ -37,8 +37,8 @@ export default function DetailModal({
           ? 'Propose Exchange'
           : 'Sign in to Exchange'
         : user
-          ? `Buy Now · ${formatPrice(item.price, item.intent)}`
-          : `Sign in to Buy · ${formatPrice(item.price, item.intent)}`
+          ? `Chat Now · ${formatPrice(item.price, item.intent)}`
+          : `Sign in to Chat · ${formatPrice(item.price, item.intent)}`
 
   return (
     <div

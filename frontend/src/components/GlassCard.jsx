@@ -38,7 +38,7 @@ export default function GlassCard({
       ? 'Claim Free'
       : item.intent === 'exchange'
         ? 'Exchange'
-        : 'Buy Now'
+        : 'Chat Now'
 
   return (
     <article
