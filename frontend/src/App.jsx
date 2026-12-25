@@ -34,6 +34,7 @@ import DetailModal from './components/DetailModal'
 import AuthModal from './components/AuthModal'
 import UploadModal from './components/UploadModal'
 import ChatModal from './components/ChatModal'
+import ShareModal from './components/ShareModal'
 import MyActivityDrawer from './components/MyActivityDrawer'
 import ChatsDrawer from './components/ChatsDrawer'
 import UserProfileView from './components/UserProfileView'
@@ -116,6 +117,7 @@ export default function App() {
   const [authModal, setAuthModal] = useState({ open: false, mode: 'login', reason: '' })
   const [uploadOpen, setUploadOpen] = useState(false)
   const [editingListing, setEditingListing] = useState(null)
+  const [shareTarget, setShareTarget] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [isDeletingListing, setIsDeletingListing] = useState(false)
   const [soldTarget, setSoldTarget] = useState(null)
@@ -214,7 +216,9 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return
-      if (soldTarget) {
+      if (shareTarget) {
+        setShareTarget(null)
+      } else if (soldTarget) {
         if (!isMarkingSold) setSoldTarget(null)
       } else if (deleteTarget) {
         if (!isDeletingListing) setDeleteTarget(null)
@@ -238,6 +242,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
+    shareTarget,
     soldTarget,
     isMarkingSold,
     deleteTarget,
@@ -658,6 +663,65 @@ export default function App() {
     ).length
     return { donateCount, exchangeCount }
   }, [inRangeListings])
+
+  // Open a listing by ID (used for shared ?listing=<id> links and chat links)
+  const handleOpenSharedListing = useCallback(async (listingId) => {
+    const id = String(listingId || '').trim()
+    if (!id) return
+
+    const requestId = ++detailRequestRef.current
+    const cached =
+      listings.find((l) => l.id === id) ||
+      myListings.find((l) => l.id === id) ||
+      savedItemsDb.find((l) => l.id === id) ||
+      null
+
+    if (cached) {
+      setSelectedListingId(cached.id)
+      setSelectedListingDetail(cached)
+    }
+
+    try {
+      const freshListing = await getListingByIdApi(id)
+      if (detailRequestRef.current === requestId && freshListing) {
+        setSelectedListingId(freshListing.id)
+        setSelectedListingDetail(freshListing)
+      }
+    } catch (error) {
+      console.error('Open shared listing error:', error)
+      if (!cached) {
+        showToast('Shared listing not found or no longer available.', 'error')
+      }
+    }
+  }, [listings, myListings, savedItemsDb, showToast])
+
+  // Open shared listing automatically when URL contains ?listing=<id>
+  useEffect(() => {
+    const checkSharedListingParam = () => {
+      const params = new URLSearchParams(window.location.search)
+      const sharedId = params.get('listing')
+      if (sharedId) {
+        handleOpenSharedListing(sharedId)
+      }
+    }
+
+    checkSharedListingParam()
+    window.addEventListener('popstate', checkSharedListingParam)
+    return () => window.removeEventListener('popstate', checkSharedListingParam)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const handleCloseDetailModal = useCallback(() => {
+    setSelectedListingId(null)
+    setSelectedListingDetail(null)
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('listing')) {
+      params.delete('listing')
+      const search = params.toString()
+      const nextUrl = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`
+      window.history.replaceState({}, '', nextUrl)
+    }
+  }, [])
 
   // Select listing and enrich with latest backend details
   const handleSelectListing = useCallback(async (item) => {
@@ -1274,6 +1338,42 @@ export default function App() {
     }
   }
 
+  const handleShareListing = useCallback((item) => {
+    if (!item?.id) return
+    setShareTarget(item)
+  }, [])
+
+  const handleSendListingToChat = useCallback(async (recipient, item, shareUrl) => {
+    if (!user?.id || !recipient?.chatId || !item) return
+    const label = [item.company, item.title].filter(Boolean).join(' ')
+    const priceLabel = item.intent === 'donate' ? 'Free Donation' : `₹${Number(item.price || 0).toLocaleString('en-IN')}`
+    const text = `Check out this eyewear: ${label} (${priceLabel})\n${shareUrl}`
+
+    try {
+      const sent = await sendMessageApi(recipient.chatId, text)
+      if (sent && String(activeChatIdRef.current) === String(recipient.chatId)) {
+        setActiveChatMessages((prev) => mergeMessages(prev, [sent]))
+      }
+      setChats((prev) =>
+        prev.map((chat) =>
+          String(chat._id) === String(recipient.chatId)
+            ? {
+                ...chat,
+                lastMessage: text,
+                lastMessageAt: sent?.createdAt || new Date().toISOString(),
+                updatedAt: sent?.createdAt || new Date().toISOString(),
+              }
+            : chat
+        )
+      )
+      showToast(`Sent to ${recipient.name}!`, 'success')
+    } catch (error) {
+      console.error('Share to chat error:', error)
+      showToast(error?.message || 'Could not send listing in chat.', 'error')
+      throw error
+    }
+  }, [user?.id, showToast])
+
   const handleEditListing = (item) => {
     setSelectedListingId(null)
     setSelectedListingDetail(null)
@@ -1593,6 +1693,7 @@ export default function App() {
                       isSaved={savedIds.includes(item.id)}
                       isOwner={Boolean(user && String(user.id) === String(item.seller?.id))}
                       onToggleSave={handleToggleSave}
+                      onShare={handleShareListing}
                       onSelect={handleSelectListing}
                       onPrimaryAction={handlePrimaryAction}
                     />
@@ -1626,11 +1727,9 @@ export default function App() {
         isSaved={selectedListing ? savedIds.includes(selectedListing.id) : false}
         isOwner={Boolean(selectedListing && user && String(user.id) === String(selectedListing.seller?.id))}
         user={user}
-        onClose={() => {
-          setSelectedListingId(null)
-          setSelectedListingDetail(null)
-        }}
+        onClose={handleCloseDetailModal}
         onToggleSave={handleToggleSave}
+        onShare={handleShareListing}
         onPrimaryAction={handlePrimaryAction}
         onEditListing={handleEditListing}
       />
@@ -1672,6 +1771,19 @@ export default function App() {
         onClose={handleCloseChat}
         onSendMessage={handleSendChatMessage}
         onDeleteMessage={handleDeleteChatMessage}
+        onOpenSharedListing={(sharedId) => {
+          handleCloseChat()
+          handleOpenSharedListing(sharedId)
+        }}
+      />
+
+      <ShareModal
+        item={shareTarget}
+        user={user}
+        chatHistory={myChatHistory}
+        onClose={() => setShareTarget(null)}
+        onSendToChat={handleSendListingToChat}
+        onNotify={showToast}
       />
 
       <ChatsDrawer

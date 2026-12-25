@@ -1,4 +1,4 @@
-import { X, MapPin, Heart, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil, ExternalLink } from 'lucide-react'
+import { X, MapPin, Heart, Share2, CheckCircle2, Star, ShieldCheck, ArrowRight, Eye, Sparkles, Pencil, ExternalLink } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
 
@@ -10,6 +10,7 @@ export default function DetailModal({
   user,
   onClose,
   onToggleSave,
+  onShare,
   onPrimaryAction,
   onEditListing,
 }) {
@@ -255,6 +256,18 @@ export default function DetailModal({
                 >
                   {ctaLabel}
                   {!isClosed && <ArrowRight className="h-4 w-4" />}
+                </button>
+              )}
+
+              {onShare && (
+                <button
+                  type="button"
+                  onClick={() => onShare(item)}
+                  aria-label="Share glasses"
+                  title="Share listing"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#DFD8CB] bg-white text-[#56514A] transition hover:border-[#171614] hover:text-[#171614] cursor-pointer"
+                >
+                  <Share2 className="h-4.5 w-4.5" />
                 </button>
               )}
 

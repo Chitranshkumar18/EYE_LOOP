@@ -1,4 +1,4 @@
-import { Heart, MapPin, CheckCircle2, ArrowRight } from 'lucide-react'
+import { Heart, Share2, MapPin, CheckCircle2, ArrowRight } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDiopter, formatDistance, formatPrice } from '../utils/geo'
 
@@ -20,6 +20,7 @@ export default function GlassCard({
   isSaved,
   isOwner,
   onToggleSave,
+  onShare,
   onSelect,
   onPrimaryAction,
 }) {
@@ -75,22 +76,38 @@ export default function GlassCard({
           {intentBadge}
         </span>
 
-        {/* Save / Wishlist */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleSave(item.id)
-          }}
-          aria-label={isSaved ? 'Remove from saved' : 'Save glasses'}
-          className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-sm transition cursor-pointer ${
-            isSaved
-              ? 'border-[#8C3B3B]/30 bg-white text-[#8C3B3B]'
-              : 'border-white/70 bg-white/88 text-[#56514A] hover:text-[#171614]'
-          }`}
-        >
-          <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
-        </button>
+        {/* Share & Save actions */}
+        <div className="absolute right-3 top-3 flex items-center gap-1.5">
+          {onShare && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onShare(item)
+              }}
+              aria-label="Share glasses"
+              title="Share listing"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/70 bg-white/88 text-[#56514A] backdrop-blur-sm transition hover:text-[#171614] cursor-pointer"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggleSave(item.id)
+            }}
+            aria-label={isSaved ? 'Remove from saved' : 'Save glasses'}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-sm transition cursor-pointer ${
+              isSaved
+                ? 'border-[#8C3B3B]/30 bg-white text-[#8C3B3B]'
+                : 'border-white/70 bg-white/88 text-[#56514A] hover:text-[#171614]'
+            }`}
+          >
+            <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
+          </button>
+        </div>
 
         {/* Bottom-left Distance pill */}
         <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#2F2C27] backdrop-blur-sm">

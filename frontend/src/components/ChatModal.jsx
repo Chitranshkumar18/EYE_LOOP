@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { X, MapPin, Send, CheckCircle2, MessageCircle, Loader2, Trash2, CheckCheck } from 'lucide-react'
 import EyewearArt from './EyewearArt'
 import { formatDistance, formatPrice } from '../utils/geo'
+import { extractSharedListingIdFromUrl } from '../utils/shareListing'
 
 const QUICK_REPLIES = {
   sell: [
@@ -35,6 +36,48 @@ function getInitials(name) {
   )
 }
 
+function renderMessageText(text, isMine, onOpenSharedListing) {
+  if (!text || typeof text !== 'string') return text
+  const urlPattern = /(https?:\/\/[^\s]+)/g
+  const parts = text.split(urlPattern)
+
+  return parts.map((part, index) => {
+    if (!/^https?:\/\//.test(part)) return part
+    const sharedListingId = extractSharedListingIdFromUrl(part)
+    const linkClass = isMine
+      ? 'underline underline-offset-2 text-[#D8EFE5] hover:text-white break-all'
+      : 'underline underline-offset-2 text-[#22443A] hover:text-[#171614] break-all'
+
+    if (sharedListingId && onOpenSharedListing) {
+      return (
+        <a
+          key={index}
+          href={part}
+          onClick={(e) => {
+            e.preventDefault()
+            onOpenSharedListing(sharedListingId)
+          }}
+          className={linkClass}
+        >
+          View shared listing
+        </a>
+      )
+    }
+
+    return (
+      <a
+        key={index}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={linkClass}
+      >
+        {part}
+      </a>
+    )
+  })
+}
+
 export default function ChatModal({
   item,
   distanceKm,
@@ -49,6 +92,7 @@ export default function ChatModal({
   onClose,
   onSendMessage,
   onDeleteMessage,
+  onOpenSharedListing,
 }) {
   const [text, setText] = useState('')
   const bottomRef = useRef(null)
@@ -288,7 +332,7 @@ export default function ChatModal({
                           : 'rounded-bl-md border border-[#E6E1D8] bg-white text-[#171614]'
                       }`}
                     >
-                      {msg.text}
+                      {renderMessageText(msg.text, isMine, onOpenSharedListing)}
                     </div>
                     {isMine && onDeleteMessage && msg._id && (
                       <button
