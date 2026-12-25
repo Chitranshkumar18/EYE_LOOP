@@ -280,10 +280,10 @@ export default function UploadModal({
         aria-modal="true"
         aria-label="List your glasses"
         onClick={(e) => e.stopPropagation()}
-        className="animate-modal-in relative flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[28px] border border-[#E6E1D8] bg-[#FAF8F5] shadow-2xl sm:rounded-[28px]"
+        className="animate-modal-in relative flex max-h-[94vh] w-full max-w-5xl flex-col overflow-clip rounded-t-[28px] border border-[#E6E1D8] bg-[#FAF8F5] shadow-2xl supports-[height:100dvh]:max-h-[94dvh] sm:rounded-[28px]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#E6E1D8] bg-white px-5 py-4 sm:px-7">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E6E1D8] bg-white px-5 py-4 sm:px-7">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#22443A]">
               {editingListing ? 'Edit Your Listing' : 'List Your Eyewear'}
@@ -305,9 +305,12 @@ export default function UploadModal({
         </div>
 
         {/* Scrollable Body */}
-        <form onSubmit={handleSubmit} className="grid flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12">
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain lg:grid lg:grid-cols-12"
+        >
           {/* Left Form Column */}
-          <div className="space-y-5 p-5 sm:p-7 lg:col-span-7">
+          <div className="shrink-0 space-y-5 p-5 sm:p-7 lg:col-span-7">
             {/* Step 1: Category Toggle (CRITICAL REQUIREMENT) */}
             <div>
               <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.1em] text-[#4F4A43]">
@@ -744,7 +747,7 @@ export default function UploadModal({
           </div>
 
           {/* Right Live Preview & Photo Column */}
-          <div className="border-t border-[#E6E1D8] bg-[#F3F0EA] p-5 sm:p-7 lg:col-span-5 lg:border-l lg:border-t-0">
+          <div className="shrink-0 border-t border-[#E6E1D8] bg-[#F3F0EA] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-7 lg:col-span-5 lg:border-l lg:border-t-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6C665E]">
               Live Listing Preview
             </p>
@@ -829,7 +832,15 @@ export default function UploadModal({
               >
                 <Upload className="h-4 w-4 text-[#22443A]" />
                 <span>{imageUrl ? 'Replace uploaded photo' : 'Upload a real photo (required)'}</span>
-                <input type="file" accept="image/*" onChange={handlePhotoUpload} className="sr-only" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    handlePhotoUpload(e)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
               </label>
 
               {!imageUrl && (
