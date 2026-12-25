@@ -8,10 +8,36 @@ import cors from "cors";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/auth.routes.js";
+import helmet from "helmet";
 
 dotenv.config();
 
 const app = express();
+
+////////////////////////////////////////
+
+// Render runs the app behind a trusted proxy
+app.set("trust proxy", 1);
+
+// Production security headers
+app.use(
+  helmet({
+    // CSP will be configured after checking all frontend resources
+    contentSecurityPolicy: false,
+
+    // Allow Cloudinary images
+    crossOriginResourcePolicy: {
+      policy: "cross-origin",
+    },
+
+    // Preserve compatibility with Google login popups
+    crossOriginOpenerPolicy: {
+      policy: "same-origin-allow-popups",
+    },
+  })
+);
+
+///////////////////////////////////////////////////////////////
 
 const allowedOrigins = [
     "http://localhost:5173",
