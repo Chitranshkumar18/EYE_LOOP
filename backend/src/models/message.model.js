@@ -16,6 +16,7 @@ const messageSchema = new Schema(
       type: String,
       trim: true,
       required: true,
+      maxlength: 5000,
     },
     isRead: {
       type: Boolean,

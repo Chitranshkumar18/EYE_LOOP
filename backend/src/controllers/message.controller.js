@@ -51,9 +51,13 @@ const sendMessage = asyncHandler(async (req, res) => {
   const chatId = body.chatId || body.chat || req.params?.chatId;
   const rawText = body.text;
 
-  if (typeof rawText !== "string" || !rawText.trim()) {
-    throw new ApiError(400, "Message text is required");
-  }
+if (typeof rawText !== "string" || !rawText.trim()) { // add message max length
+  throw new ApiError(400, "Message text is required");
+}
+
+if (rawText.trim().length > 5000) {
+  throw new ApiError(400, "Message cannot exceed 5000 characters");
+}
 
   const chat = await getAuthorizedChat(chatId, userId);
 
@@ -146,15 +150,18 @@ const deleteMessage = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid message ID");
   }
 
-  const message = await Message.findById(messageId);
+const message = await Message.findById(messageId);
 
-  if (!message) {
-    throw new ApiError(404, "Message not found");
-  }
+if (!message) {
+  throw new ApiError(404, "Message not found");
+}
 
-  if (String(message.sender) !== String(userId)) {
-    throw new ApiError(403, "You are not allowed to delete this message");
-  }
+// Verify that the logged-in user belongs to this message's chat
+await getAuthorizedChat(message.chat, userId);
+
+if (String(message.sender) !== String(userId)) {
+  throw new ApiError(403, "You are not allowed to delete this message");
+}
 
   await Message.findByIdAndDelete(messageId);
 
