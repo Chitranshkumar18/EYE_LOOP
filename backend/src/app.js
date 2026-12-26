@@ -41,10 +41,13 @@ app.use(
 ///////////////////////////////////////////////////////////////
 
 const allowedOrigins = [
-    "http://localhost:5173",
-    "http://localhost:5174",
-    "https://eye-loop.vercel.app",
-];
+  process.env.FRONTEND_URL,
+  ...(process.env.NODE_ENV !== "production"
+    ? ["http://localhost:5173", "http://localhost:5174"]
+    : []),
+].filter(Boolean);
+
+
 
 app.use(cors({
     origin: (origin, callback) => {
