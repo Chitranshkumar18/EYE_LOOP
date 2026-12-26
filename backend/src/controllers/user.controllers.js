@@ -126,6 +126,8 @@ const uploadProfileImage = async (file, imageInput) => {
     //     "Only JPEG, PNG, WEBP and AVIF images are allowed"
     //   );
     // }
+    const declaredMime = file.mimetype;
+    
     const detectedType = await fileTypeFromBuffer(imageBuffer);
 
         if (

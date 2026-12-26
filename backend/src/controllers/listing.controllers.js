@@ -3,6 +3,8 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import cloudinary from "cloudinary";
+import { fileTypeFromBuffer } from "file-type";
+
 
 
 // 1. Create a new listing
@@ -27,29 +29,102 @@ const MIN_LISTING_IMAGES = 1;
 const MAX_LISTING_IMAGES = 5;
 
 // Upload image to Cloudinary
+// const uploadImage = async (image) => {
+//   if (!image) {
+//     throw new ApiError(400, "Listing image is required");
+//   }
+
+//   // If image is already a URL, use it directly
+//   if (image.startsWith("http://") || image.startsWith("https://")) {
+//     return image;
+//   }
+
+//   // Upload base64 image
+//   if (image.startsWith("data:image")) {
+//     configureCloudinary();
+//     const uploadedImage = await cloudinary.v2.uploader.upload(image, {
+//       folder: "eye-loop/listings",
+//       resource_type: "image",
+//     });
+
+//     return uploadedImage.secure_url;
+//   }
+
+//   throw new ApiError(400, "Invalid image format");
+// };
+
+
+
+
+// Upload and validate listing image
 const uploadImage = async (image) => {
-  if (!image) {
+  if (!image || typeof image !== "string") {
     throw new ApiError(400, "Listing image is required");
   }
 
-  // If image is already a URL, use it directly
-  if (image.startsWith("http://") || image.startsWith("https://")) {
+  // Preserve existing remote image URLs
+  if (
+    image.startsWith("http://") ||
+    image.startsWith("https://")
+  ) {
     return image;
   }
 
-  // Upload base64 image
-  if (image.startsWith("data:image")) {
-    configureCloudinary();
-    const uploadedImage = await cloudinary.v2.uploader.upload(image, {
-      folder: "eye-loop/listings",
-      resource_type: "image",
-    });
+  // Validate Base64 image format
+  const match = image.match(
+    /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/
+  );
 
-    return uploadedImage.secure_url;
+  if (!match) {
+    throw new ApiError(400, "Invalid image format");
   }
 
-  throw new ApiError(400, "Invalid image format");
+  const declaredMime = match[1];
+  const imageBuffer = Buffer.from(match[2], "base64");
+
+  // Maximum 5 MB per image
+  if (imageBuffer.length > 5 * 1024 * 1024) {
+    throw new ApiError(400, "Each image must be below 5 MB");
+  }
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif",
+  ];
+
+  // Verify actual file content
+  const detectedType = await fileTypeFromBuffer(imageBuffer);
+
+  if (
+    !detectedType ||
+    !allowedTypes.includes(detectedType.mime) ||
+    detectedType.mime !== declaredMime
+  ) {
+    throw new ApiError(
+      400,
+      "Only valid JPEG, PNG, WEBP and AVIF images are allowed"
+    );
+  }
+
+  // Upload validated image to Cloudinary
+  configureCloudinary();
+
+  const uploadedImage = await cloudinary.v2.uploader.upload(
+    `data:${detectedType.mime};base64,${imageBuffer.toString("base64")}`,
+    {
+      folder: "eye-loop/listings",
+      resource_type: "image",
+    }
+  );
+
+  return uploadedImage.secure_url;
 };
+
+
+
+
 
 // Convert frontend condition values into model enum values
 const formatCondition = (condition) => {
