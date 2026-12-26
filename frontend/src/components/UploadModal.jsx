@@ -7,6 +7,8 @@ import { formatDiopter, formatPrice, reverseGeocode } from '../utils/geo'
 const MAX_IMAGES = 5
 const MAX_DIMENSION = 1400
 const JPEG_QUALITY = 0.82
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 MB per image
+const MAX_TOTAL_SIZE = 10 * 1024 * 1024; // 10 MB total
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -211,46 +213,136 @@ export default function UploadModal({
     .map((id) => (id === 'donate' ? 'Donation' : id === 'exchange' ? 'Exchange' : 'For Sale'))
     .join(' · ')
 
-  const handlePhotoUpload = async (e) => {
-    const selectedFiles = Array.from(e.target.files || [])
-    if (selectedFiles.length === 0) return
+  // const handlePhotoUpload = async (e) => {
+  //   const selectedFiles = Array.from(e.target.files || [])
+  //   if (selectedFiles.length === 0) return
 
-    const remainingSlots = MAX_IMAGES - images.length
-    if (remainingSlots <= 0) {
-      setError(`You can upload a maximum of ${MAX_IMAGES} photos.`)
-      return
-    }
+  //   const remainingSlots = MAX_IMAGES - images.length
+  //   if (remainingSlots <= 0) {
+  //     setError(`You can upload a maximum of ${MAX_IMAGES} photos.`)
+  //     return
+  //   }
 
-    const validFiles = selectedFiles.filter((file) => {
-      if (!file.type.startsWith('image/')) return false
-      if (file.size > 10 * 1024 * 1024) return false
-      return true
-    })
+  //   const validFiles = selectedFiles.filter((file) => {
+  //     if (!file.type.startsWith('image/')) return false
+  //     if (file.size > 10 * 1024 * 1024) return false
+  //     return true
+  //   })
 
-    if (validFiles.length === 0) {
-      setError('Please choose valid image files (under 10 MB each).')
-      return
-    }
+  //   if (validFiles.length === 0) {
+  //     setError('Please choose valid image files (under 10 MB each).')
+  //     return
+  //   }
 
-    const filesToAdd = validFiles.slice(0, remainingSlots)
-    setIsProcessingImages(true)
-    setError('')
+  //   const filesToAdd = validFiles.slice(0, remainingSlots)
+  //   setIsProcessingImages(true)
+  //   setError('')
 
-    try {
-      const processed = await Promise.all(filesToAdd.map(prepareImageForUpload))
-      setImages((prev) => [...prev, ...processed].slice(0, MAX_IMAGES))
+  //   try {
+  //     const processed = await Promise.all(filesToAdd.map(prepareImageForUpload))
+  //     setImages((prev) => [...prev, ...processed].slice(0, MAX_IMAGES))
 
-      if (validFiles.length > remainingSlots) {
-        setError(`Only ${MAX_IMAGES} photos allowed. Extra photos were skipped.`)
-      } else if (validFiles.length < selectedFiles.length) {
-        setError('Some files were skipped (only images under 10 MB are allowed).')
-      }
-    } catch {
-      setError('Could not process one or more photos. Please try again.')
-    } finally {
-      setIsProcessingImages(false)
-    }
+  //     if (validFiles.length > remainingSlots) {
+  //       setError(`Only ${MAX_IMAGES} photos allowed. Extra photos were skipped.`)
+  //     } else if (validFiles.length < selectedFiles.length) {
+  //       setError('Some files were skipped (only images under 10 MB are allowed).')
+  //     }
+  //   } catch {
+  //     setError('Could not process one or more photos. Please try again.')
+  //   } finally {
+  //     setIsProcessingImages(false)
+  //   }
+  // }
+
+
+
+
+const handlePhotoUpload = async (e) => {
+  const selectedFiles = Array.from(e.target.files || []);
+  if (selectedFiles.length === 0) return;
+
+  const remainingSlots = MAX_IMAGES - images.length;
+
+  if (remainingSlots <= 0) {
+    setError(`You can upload a maximum of ${MAX_IMAGES} photos.`);
+    return;
   }
+
+  const validFiles = selectedFiles.filter((file) => {
+    if (!file.type.startsWith('image/')) return false;
+    if (file.size > 10 * 1024 * 1024) return false;
+    return true;
+  });
+
+  if (validFiles.length === 0) {
+    setError('Please choose valid image files (under 10 MB each).');
+    return;
+  }
+
+  const filesToAdd = validFiles.slice(0, remainingSlots);
+
+  setIsProcessingImages(true);
+  setError('');
+
+  try {
+    const processed = await Promise.all(
+      filesToAdd.map(prepareImageForUpload)
+    );
+
+    // Calculate actual decoded image size from Base64 data URLs
+    const getImageSize = (dataUrl) => {
+      if (!dataUrl.startsWith('data:')) return 0;
+
+      const base64 = dataUrl.split(',')[1] || '';
+      const padding = (base64.match(/=*$/)?.[0].length || 0);
+
+      return Math.floor((base64.length * 3) / 4) - padding;
+    };
+
+    // Check individual image size
+    const oversizedImage = processed.some(
+      (image) => getImageSize(image) > MAX_IMAGE_SIZE
+    );
+
+    if (oversizedImage) {
+      setError('Each processed image must be under 5 MB. Please choose smaller photos.');
+      return;
+    }
+
+    // Check combined image size, including existing Base64 images
+    const existingSize = images.reduce(
+      (total, image) => total + getImageSize(image),
+      0
+    );
+
+    const newSize = processed.reduce(
+      (total, image) => total + getImageSize(image),
+      0
+    );
+
+    if (existingSize + newSize > MAX_TOTAL_SIZE) {
+      setError('Total image size must be under 10 MB. Please remove some photos or choose smaller images.');
+      return;
+    }
+
+    setImages((prev) => [...prev, ...processed].slice(0, MAX_IMAGES));
+
+    if (validFiles.length > remainingSlots) {
+      setError(`Only ${MAX_IMAGES} photos allowed. Extra photos were skipped.`);
+    } else if (validFiles.length < selectedFiles.length) {
+      setError('Some files were skipped (only images under 10 MB are allowed).');
+    }
+  } catch {
+    setError('Could not process one or more photos. Please try again.');
+  } finally {
+    setIsProcessingImages(false);
+  }
+};
+
+
+
+
+
 
   const handleRemovePhoto = (index) => {
     setImages((prev) => prev.filter((_, idx) => idx !== index))
