@@ -105,17 +105,42 @@ app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/saved", saveRoutes);
 
 // Central error-handling middleware
+// app.use((err, req, res, next) => {
+//   const statusCode = err?.statusCode || 500;
+//   const message = err?.message || "Internal Server Error";
+
+//   res.status(statusCode).json({
+//     success: false,
+//     message,
+//     errors: err?.errors || [],
+//     ...(process.env.NODE_ENV === "development" && { stack: err?.stack }),
+//   });
+// });
+
+
+
+// Central error-handling middleware
 app.use((err, req, res, next) => {
-  const statusCode = err?.statusCode || 500;
-  const message = err?.message || "Internal Server Error";
+  const statusCode = err?.statusCode || err?.status || 500;
+  const isProduction = process.env.NODE_ENV === "production";
+
+  let message = err?.message || "Internal Server Error";
+
+  if (statusCode === 413) {
+    message = "Request payload is too large";
+  } else if (statusCode >= 500 && isProduction) {
+    message = "Internal Server Error";
+  }
 
   res.status(statusCode).json({
     success: false,
     message,
     errors: err?.errors || [],
-    ...(process.env.NODE_ENV === "development" && { stack: err?.stack }),
+    ...(!isProduction && err?.stack && { stack: err.stack }),
   });
 });
+
+
 
 export { app };
 export default app;

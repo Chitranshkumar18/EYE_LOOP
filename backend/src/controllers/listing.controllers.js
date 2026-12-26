@@ -27,6 +27,8 @@ const configureCloudinary = () => {
 
 const MIN_LISTING_IMAGES = 1;
 const MAX_LISTING_IMAGES = 5;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 MB per image
+const MAX_TOTAL_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB total
 
 // Upload image to Cloudinary
 // const uploadImage = async (image) => {
@@ -83,7 +85,7 @@ const uploadImage = async (image) => {
   const imageBuffer = Buffer.from(match[2], "base64");
 
   // Maximum 5 MB per image
-  if (imageBuffer.length > 5 * 1024 * 1024) {
+  if (imageBuffer.length > MAX_IMAGE_SIZE) {
     throw new ApiError(400, "Each image must be below 5 MB");
   }
 
@@ -285,6 +287,38 @@ if (intents !== undefined || intent !== undefined) {
         `You can upload a maximum of ${MAX_LISTING_IMAGES} listing images`
       );
     }
+
+
+    
+    // Validate combined Base64 image size (remote URLs are excluded)
+    let totalImageSize = 0;
+
+    for (const image of rawImages) {
+      if (image.startsWith("data:")) {
+        const match = image.match(
+          /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/
+        );
+
+        if (!match) {
+          throw new ApiError(400, "Invalid image format");
+        }
+
+        const imageSize = Buffer.from(match[2], "base64").length;
+
+        if (imageSize > MAX_IMAGE_SIZE) {
+          throw new ApiError(400, "Each image must not exceed 5 MB");
+        }
+
+        totalImageSize += imageSize;
+      }
+    }
+
+    if (totalImageSize > MAX_TOTAL_IMAGE_SIZE) {
+      throw new ApiError(400, "Total image size must not exceed 10 MB");
+    }
+
+
+
 
     data.images = await Promise.all(
       rawImages.map((img) => uploadImage(img.trim()))
